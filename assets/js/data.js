@@ -15,7 +15,7 @@
 window.NODE_CONFIG = {
   // Address of your node-api Cloudflare Worker, e.g. "https://node-api.yourname.workers.dev"
   // Leave empty to show the built-in project list below.
-  apiBase: "",
+  apiBase: "https://node-api.nodedevelopmentfivem.workers.dev",
   githubUser: "nodedevfivem",
   discordInvite: "nDNpeZGPjC",
   // Owner-only Node Social Command Center (protected by its own login)
