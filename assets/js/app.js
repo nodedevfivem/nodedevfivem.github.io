@@ -29,7 +29,7 @@
   function projectUrl(p) { return root + "project.html?p=" + encodeURIComponent(p.slug); }
 
   /* ---------- logo ---------- */
-  var LOGO = '<svg class="logo-mark" viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M10 30V10l20 20V10"/></g><circle cx="10" cy="10" r="3.6" fill="#3ee6ff"/><circle cx="30" cy="30" r="3.6" fill="#ff4fa3"/><circle cx="10" cy="30" r="2.6" fill="#9dff6a"/><circle cx="30" cy="10" r="2.6" fill="#ffb547"/></svg>';
+  var LOGO = '<img class="logo-mark" src="' + root + 'assets/img/node-mark.png" alt="" width="34" height="34">';
 
   /* ---------- header & footer ---------- */
   var NAV = [
@@ -60,7 +60,7 @@
     if (f) {
       f.innerHTML =
         '<div class="wrap foot">' +
-        '<div class="foot-brand"><span class="brand" id="foot-logo">' + LOGO + '<span>NODE<b>Development</b></span></span>' +
+        '<div class="foot-brand"><img id="foot-logo" class="foot-logo" src="' + root + 'assets/img/node-logo.png" alt="NODE Development" width="120" height="124">' +
         '<p>Software. Innovation. Beyond limits.<br>Windows apps, Android apps, FiveM scripts and games, made in the Philippines.</p></div>' +
         '<div class="foot-links"><h3>Projects</h3><a href="' + root + 'software.html">Software</a><a href="' + root + 'fivem.html">FiveM</a><a href="' + root + 'games.html">Games</a><a href="' + root + 'updates.html">Updates</a></div>' +
         '<div class="foot-links"><h3>Studio</h3><a href="' + root + 'about.html">About</a><a href="' + root + 'contact.html">Contact</a><a href="' + root + 'privacy.html">Privacy</a></div>' +
@@ -214,6 +214,8 @@
     var COLORS = { windows: "#3ee6ff", android: "#9dff6a", fivem: "#ffb547", games: "#ff4fa3" };
     var nodes = [], hub, W, H, hover = null, t0 = performance.now();
     var tip = $("#graph-tip");
+    var mark = new Image(); mark.src = root + "assets/img/node-mark.png";
+    mark.onload = function () { if (reduce) draw(performance.now()); };
 
     function layout() {
       var r = canvas.getBoundingClientRect(); W = r.width; H = r.height;
@@ -273,12 +275,12 @@
       });
       // hub
       var pulse = reduce ? 0 : (Math.sin(t * 2) + 1) / 2;
-      ctx.fillStyle = "rgba(62,230,255," + (0.06 + pulse * 0.06) + ")";
+      ctx.fillStyle = "rgba(47,124,240," + (0.08 + pulse * 0.08) + ")";
       ctx.beginPath(); ctx.arc(hub.x, hub.y, 46 + pulse * 6, 0, 6.283); ctx.fill();
-      ctx.fillStyle = "#12102b"; ctx.strokeStyle = "#3ee6ff"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(hub.x, hub.y, 36, 0, 6.283); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#ecebff"; ctx.font = "700 15px 'Chakra Petch', system-ui, sans-serif"; ctx.textAlign = "center";
-      ctx.fillText("NODE", hub.x, hub.y + 5);
+      ctx.fillStyle = "#0b0a20"; ctx.strokeStyle = "#2f7cf0"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(hub.x, hub.y, 40, 0, 6.283); ctx.fill(); ctx.stroke();
+      if (mark.complete && mark.naturalWidth) ctx.drawImage(mark, hub.x - 27, hub.y - 27, 54, 54);
+      else { ctx.fillStyle = "#ecebff"; ctx.font = "700 15px 'Chakra Petch', system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText("NODE", hub.x, hub.y + 5); }
       if (!reduce) requestAnimationFrame(draw);
     }
     function pick(e) {
