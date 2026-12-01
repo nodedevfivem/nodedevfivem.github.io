@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Owner console | NODE Development</title>
+<meta name="description" content="Owner console.">
+<meta name="theme-color" content="#08071a">
+<meta property="og:title" content="Owner console | NODE Development">
+<meta property="og:description" content="Owner console.">
+<meta property="og:type" content="website">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="admin" data-root="../" class="admin-body">
+<div class="wrap">
+  <div class="admin-top">
+    <a class="brand" href="../index.html"><svg class="logo-mark" viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M10 30V10l20 20V10"/></g><circle cx="10" cy="10" r="3.6" fill="#3ee6ff"/><circle cx="30" cy="30" r="3.6" fill="#ff4fa3"/><circle cx="10" cy="30" r="2.6" fill="#9dff6a"/><circle cx="30" cy="10" r="2.6" fill="#ffb547"/></svg><span>NODE<b>Owner console</b></span></a>
+    <a class="textlink" href="../index.html">Back to site</a>
+  </div>
+  <main id="main">
+    <div class="cc">
+      <section class="cc-main plat-windows">
+        <h1>Node Social Command Center</h1>
+        <p class="lead">Compose once and post to your Facebook Pages, TikTok and group checklist. Sign in with your owner account.</p>
+        <div class="actions"><a class="btn primary" id="cc-link" href="#" target="_blank" rel="noopener">Open Command Center</a></div>
+        <p class="url" id="cc-url"></p>
+      </section>
+      <section class="panel">
+        <h2>Quick links</h2>
+        <div class="quick">
+          <a href="https://github.com/nodedevfivem?tab=repositories" target="_blank" rel="noopener">GitHub repos<small>Releases and code</small></a>
+          <a href="https://github.com/nodedevfivem/nodedevfivem.github.io" target="_blank" rel="noopener">This website's repo<small>Edit pages and data.js</small></a>
+          <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare<small>Pages and KV</small></a>
+          <a href="https://strikeone.pages.dev" target="_blank" rel="noopener">Strike One site<small>strikeone.pages.dev</small></a>
+          <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">Meta developer apps<small>Node Command Center app</small></a>
+          <a href="https://discord.gg/nDNpeZGPjC" target="_blank" rel="noopener">NODE Discord<small><span data-discord hidden></span></small></a>
+        </div>
+      </section>
+    </div>
+    <section class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Release status</h2><button class="btn" id="clear-cache">Refresh from GitHub</button></div>
+      <p>Shows whether each project's repo in <code>assets/js/data.js</code> is reachable. Fix any repo marked in amber so its version and downloads update automatically.</p>
+      <div class="table-wrap"><table><thead><tr><th>Project</th><th>Repo</th><th>Status</th><th>Latest</th><th>Downloads</th></tr></thead><tbody id="rel-status"></tbody></table></div>
+    </section>
+    <p class="muted" style="font-size:.88rem;margin:24px 0 48px">This page is hidden from search engines and not linked anywhere on the site. The Command Center keeps its own login, so nobody gets in without your owner account.</p>
+  </main>
+</div>
+<script src="../assets/js/data.js"></script>
+<script src="../assets/js/app.js"></script>
+</body>
+</html>

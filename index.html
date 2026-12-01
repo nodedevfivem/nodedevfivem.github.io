@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NODE Development | Software. Innovation. Beyond limits.</title>
+<meta name="description" content="Free Windows apps, Android apps, FiveM scripts and games from NODE Development.">
+<meta name="theme-color" content="#08071a">
+<meta property="og:title" content="NODE Development | Software. Innovation. Beyond limits.">
+<meta property="og:description" content="Free Windows apps, Android apps, FiveM scripts and games from NODE Development.">
+<meta property="og:type" content="website">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body data-page="home" data-root="">
+<header id="site-header"></header>
+<main id="main">
+
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <h1><span>Software.</span><span>Innovation.</span><span>Beyond limits.</span></h1>
+      <p class="lead">NODE Development builds free Windows apps, Android apps, FiveM scripts and games. Everything we ship is connected, and every download comes straight from our official GitHub releases.</p>
+      <div class="actions">
+        <a class="btn primary" href="software.html">Browse software</a>
+        <a class="btn" href="updates.html">See latest releases</a>
+      </div>
+      <div class="hero-meta">
+        <span><strong id="total-dl">51</strong>downloads</span>
+        <span><strong>8</strong>projects</span>
+        <span><strong>4</strong>platforms</span>
+      </div>
+    </div>
+    <div>
+      <div class="graph-box">
+        <canvas id="graph" role="img" aria-label="Map of NODE projects connected to the NODE hub. Use the project lists below to open each one."></canvas>
+        <div id="graph-tip" hidden></div>
+      </div>
+      <div class="legend"><span class="plat-windows">Windows</span><span class="plat-android">Android</span><span class="plat-fivem">FiveM</span><span class="plat-games">Games</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap pad" aria-labelledby="board-title">
+  <h2 id="board-title">Every project, by platform</h2>
+  <p class="lead">Pick a platform to see what's available and what's in the works.</p>
+  <div class="board">
+    <div class="lane plat-windows"><div class="lane-head"><h3>Windows</h3><a href="software.html?platform=windows" id="count-windows"></a></div><div class="plist" id="list-windows"></div></div>
+    <div class="lane plat-android"><div class="lane-head"><h3>Android</h3><a href="software.html?platform=android" id="count-android"></a></div><div class="plist" id="list-android"></div></div>
+    <div class="lane plat-fivem"><div class="lane-head"><h3>FiveM</h3><a href="fivem.html" id="count-fivem"></a></div><div class="plist" id="list-fivem"></div></div>
+    <div class="lane plat-games"><div class="lane-head"><h3>Games</h3><a href="games.html" id="count-games"></a></div><div class="plist" id="list-games"></div></div>
+  </div>
+</section>
+
+<section class="wrap split" aria-labelledby="latest-title">
+  <div><h2 id="latest-title">Latest releases</h2><p class="lead">Fresh builds, straight from GitHub.</p><a class="textlink" href="updates.html">All updates</a></div>
+  <div id="latest"></div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <div>
+      <h2>Join the NODE community</h2>
+      <p>Get release news first, report bugs and talk with other users on Discord.</p>
+      <span class="discord-live" data-discord hidden></span>
+    </div>
+    <a class="btn discord" href="https://discord.gg/nDNpeZGPjC" target="_blank" rel="noopener">Join our Discord</a>
+  </div>
+</section>
+
+</main>
+<footer id="site-footer"></footer>
+<script src="assets/js/data.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>
