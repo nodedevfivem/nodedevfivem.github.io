@@ -1,32 +1,67 @@
 /* NODE Development: site script */
 (function () {
   "use strict";
-  var CFG = window.NODE_CONFIG, PROJECTS = window.NODE_PROJECTS, PLATFORMS = window.NODE_PLATFORMS;
+  var CFG = window.NODE_CONFIG;
+  var API = (CFG.apiBase || "").replace(/\/+$/, "");
   var page = document.body.getAttribute("data-page") || "";
   var root = document.body.getAttribute("data-root") || "";
+  var PROJECTS = [];
+  var CAT = { software: "Software", fivem: "FiveM", games: "Games" };
+  var PLAT = { windows: "Windows", android: "Android", ios: "iOS", macos: "macOS", linux: "Linux", web: "Web", fivem: "FiveM" };
+  var COLORS = { windows: "#3ee6ff", android: "#9dff6a", ios: "#c3a6ff", fivem: "#ffb547", games: "#ff4fa3" };
 
   /* ---------- helpers ---------- */
   function $(s, c) { return (c || document).querySelector(s); }
+  function $$(s, c) { return Array.prototype.slice.call((c || document).querySelectorAll(s)); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (m) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]; }); }
   function bySlug(slug) { for (var i = 0; i < PROJECTS.length; i++) if (PROJECTS[i].slug === slug) return PROJECTS[i]; return null; }
   function param(name) { return new URLSearchParams(location.search).get(name); }
-  function fmtDate(d) {
-    if (!d) return "";
-    var dt = new Date(d.length === 10 ? d + "T00:00:00" : d);
-    if (isNaN(dt)) return d;
-    return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  }
+  function fmtDate(d) { if (!d) return ""; var dt = new Date(d.length === 10 ? d + "T00:00:00" : d); return isNaN(dt) ? d : dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); }
   function fmtNum(n) { return Number(n || 0).toLocaleString("en-US"); }
-  function store(key, val) {
-    try {
-      if (val === undefined) { var raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; }
-      localStorage.setItem(key, JSON.stringify(val));
-    } catch (e) { return null; }
-  }
-  function statusLabel(p) {
-    return p.status === "released" ? "Released" : p.status === "development" ? "In development" : "In planning";
-  }
+  function mb(b) { return b ? (b / 1048576).toFixed(1) + " MB" : ""; }
+  function img(u) { return u && u.indexOf("/img/") === 0 ? API + u : u; }
+  function statusLabel(p) { return p.status === "released" ? "Released" : p.status === "development" ? "In development" : "In planning"; }
   function projectUrl(p) { return root + "project.html?p=" + encodeURIComponent(p.slug); }
+  function kind(p) {
+    if (p.category === "fivem" || p.category === "games") return p.category;
+    var pl = p.platforms || [];
+    if (pl.indexOf("windows") > -1 || pl.indexOf("macos") > -1 || pl.indexOf("linux") > -1 || pl.indexOf("web") > -1) return "windows";
+    if (pl.indexOf("android") > -1) return "android";
+    if (pl.indexOf("ios") > -1) return "ios";
+    return "windows";
+  }
+  function isMobile(p) { return p.category === "software" && kind(p) !== "windows"; }
+  function platNames(p) { return (p.platforms || []).map(function (x) { return PLAT[x] || x; }).join(", "); }
+  function dlUrl(p) { return API ? API + "/dl/" + encodeURIComponent(p.slug) : (p.releaseUrl || ""); }
+
+  /* ---------- data ---------- */
+  function normalize(p) {
+    if (!p.category) { p.category = p.platform === "fivem" ? "fivem" : p.platform === "games" ? "games" : "software"; p.platforms = p.platform === "fivem" ? ["fivem"] : p.platform === "games" ? ["windows"] : [p.platform]; }
+    if (!p.platforms) p.platforms = [];
+    p.kind = kind(p);
+    if (!API && p.repo && p.status === "released") { p.releaseUrl = "https://github.com/" + p.repo + "/releases/latest"; p.hasDownload = true; }
+    return p;
+  }
+  var loaded = null;
+  function loadProjects() {
+    if (loaded) return loaded;
+    var fallback = function () { PROJECTS = window.NODE_PROJECTS.map(function (p) { return normalize(Object.assign({}, p)); }); return PROJECTS; };
+    loaded = !API ? Promise.resolve(fallback()) :
+      fetch(API + "/api/projects").then(function (r) { if (!r.ok) throw 0; return r.json(); })
+        .then(function (j) { PROJECTS = j.projects.map(normalize); return PROJECTS; })
+        .catch(fallback);
+    return loaded;
+  }
+
+  /* ---------- visit counter ---------- */
+  function trackVisit() {
+    if (!API || page === "admin") return;
+    var data = JSON.stringify({ p: location.pathname.replace(/^.*?(\/[^/]*)$/, "$1") + (page === "project" ? "?p=" + (param("p") || "") : ""), r: document.referrer });
+    try {
+      var blob = new Blob([data], { type: "text/plain" });
+      if (!(navigator.sendBeacon && navigator.sendBeacon(API + "/api/hit", blob))) fetch(API + "/api/hit", { method: "POST", body: data, keepalive: true, headers: { "Content-Type": "text/plain" } }).catch(function () {});
+    } catch (e) {}
+  }
 
   /* ---------- logo ---------- */
   var LOGO = '<img class="logo-mark" src="' + root + 'assets/img/node-mark.png" alt="" width="34" height="34">';
@@ -61,12 +96,11 @@
       f.innerHTML =
         '<div class="wrap foot">' +
         '<div class="foot-brand"><img id="foot-logo" class="foot-logo" src="' + root + 'assets/img/node-logo.png" alt="NODE Development" width="120" height="124">' +
-        '<p>Software. Innovation. Beyond limits.<br>Windows apps, Android apps, FiveM scripts and games, made in the Philippines.</p></div>' +
+        '<p>Software. Innovation. Beyond limits.<br>Windows apps, mobile apps, FiveM scripts and games, made in the Philippines.</p></div>' +
         '<div class="foot-links"><h3>Projects</h3><a href="' + root + 'software.html">Software</a><a href="' + root + 'fivem.html">FiveM</a><a href="' + root + 'games.html">Games</a><a href="' + root + 'updates.html">Updates</a></div>' +
         '<div class="foot-links"><h3>Studio</h3><a href="' + root + 'about.html">About</a><a href="' + root + 'contact.html">Contact</a><a href="' + root + 'privacy.html">Privacy</a></div>' +
         '<div class="foot-links"><h3>Community</h3><a href="https://discord.gg/' + CFG.discordInvite + '" target="_blank" rel="noopener">Discord</a><a href="https://github.com/' + CFG.githubUser + '" target="_blank" rel="noopener">GitHub</a></div>' +
         '</div><div class="wrap copy">© ' + new Date().getFullYear() + " NODE Development</div>";
-      // Hidden owner entry: triple-click the footer logo
       var clicks = 0, t;
       $("#foot-logo").addEventListener("click", function () {
         clicks++; clearTimeout(t); t = setTimeout(function () { clicks = 0; }, 600);
@@ -74,8 +108,6 @@
       });
     }
   }
-
-  /* Hidden owner entry: type the secret word anywhere (not inside a text field) */
   (function () {
     var buf = "";
     document.addEventListener("keydown", function (e) {
@@ -93,13 +125,13 @@
     function run() {
       var v = q.value.trim().toLowerCase();
       if (!v) { box.hidden = true; return; }
-      var hits = PROJECTS.filter(function (p) {
-        return (p.name + " " + p.tagline + " " + p.description + " " + PLATFORMS[p.platform].name).toLowerCase().indexOf(v) > -1;
+      loadProjects().then(function () {
+        var hits = PROJECTS.filter(function (p) { return (p.name + " " + (p.tagline || "") + " " + CAT[p.category] + " " + platNames(p)).toLowerCase().indexOf(v) > -1; });
+        box.innerHTML = hits.length
+          ? hits.map(function (p) { return '<a href="' + projectUrl(p) + '" class="hit plat-' + p.kind + '"><i></i><span>' + esc(p.name) + "<small>" + esc(platNames(p)) + ", " + esc(statusLabel(p).toLowerCase()) + "</small></span></a>"; }).join("")
+          : '<p class="nohit">No projects match "' + esc(q.value) + '".</p>';
+        box.hidden = false;
       });
-      box.innerHTML = hits.length
-        ? hits.map(function (p) { return '<a href="' + projectUrl(p) + '" class="hit plat-' + p.platform + '"><i></i><span>' + esc(p.name) + "<small>" + esc(PLATFORMS[p.platform].name) + ", " + esc(statusLabel(p)) + "</small></span></a>"; }).join("")
-        : '<p class="nohit">No projects match "' + esc(q.value) + '".</p>';
-      box.hidden = false;
     }
     q.addEventListener("input", run);
     q.addEventListener("focus", run);
@@ -110,48 +142,7 @@
     document.addEventListener("click", function (e) { if (!e.target.closest(".search")) box.hidden = true; });
   }
 
-  /* ---------- GitHub releases ---------- */
-  var releaseCache = {};
-  function getReleases(repo) {
-    if (!repo) return Promise.resolve(null);
-    if (releaseCache[repo]) return releaseCache[repo];
-    var key = "nd-rel:" + repo, cached = store(key);
-    if (cached && Date.now() - cached.t < CFG.releaseCacheMinutes * 60000) return (releaseCache[repo] = Promise.resolve(cached.d));
-    releaseCache[repo] = fetch("https://api.github.com/repos/" + repo + "/releases?per_page=30", { headers: { Accept: "application/vnd.github+json" } })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (list) {
-        var rels = list.filter(function (r) { return !r.draft; }).map(function (r) {
-          var assets = (r.assets || []).map(function (a) { return { name: a.name, url: a.browser_download_url, size: a.size, count: a.download_count }; });
-          return { tag: r.tag_name, name: r.name, date: r.published_at, body: r.body || "", url: r.html_url, pre: r.prerelease, assets: assets };
-        });
-        store(key, { t: Date.now(), d: rels });
-        return rels;
-      })
-      .catch(function () { return cached ? cached.d : null; });
-    return releaseCache[repo];
-  }
-  // Merge live release data into a project
-  function live(p) {
-    return getReleases(p.repo).then(function (rels) {
-      var out = { version: p.version, date: p.date, downloads: p.downloads, download: "", releaseUrl: p.repo ? "https://github.com/" + p.repo + "/releases" : "", releases: rels || [], live: false };
-      if (rels && rels.length) {
-        var latest = rels.filter(function (r) { return !r.pre; })[0] || rels[0];
-        out.version = String(latest.tag || "").replace(/^v/i, "");
-        out.date = latest.date;
-        out.releaseUrl = latest.url;
-        var want = p.platform === "android" ? /\.apk$/i : /\.(exe|msi|zip)$/i;
-        var asset = latest.assets.filter(function (a) { return want.test(a.name); })[0] || latest.assets[0];
-        out.download = asset ? asset.url : "";
-        out.size = asset ? asset.size : 0;
-        var total = 0; rels.forEach(function (r) { r.assets.forEach(function (a) { total += a.count || 0; }); });
-        out.downloads = Math.max(total, p.downloads || 0);
-        out.live = true;
-      }
-      return out;
-    });
-  }
-
-  /* Tiny, safe markdown for release notes */
+  /* ---------- markdown for release notes ---------- */
   function md(src) {
     var lines = esc(src).replace(/\r/g, "").split("\n"), html = "", inList = false;
     function inline(s) {
@@ -168,21 +159,20 @@
     if (inList) html += "</ul>";
     return html;
   }
+  function plain(s, n) { s = (s || "").replace(/^\s*[-*+]\s+/gm, "").replace(/[#*`>\[\]]/g, "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n) + "…" : s; }
 
   /* ---------- shared bits ---------- */
+  function glyph(p, cls) {
+    return p.icon ? '<img class="' + cls + ' has-icon" src="' + esc(img(p.icon)) + '" alt="" loading="lazy">' : '<span class="' + cls + '" aria-hidden="true">' + esc(p.name.replace(/^NODE[- ]?/, "").charAt(0)) + "</span>";
+  }
   function projectRow(p) {
     var el = document.createElement("a");
-    el.className = "prow plat-" + p.platform;
+    el.className = "prow plat-" + p.kind;
     el.href = projectUrl(p);
-    el.innerHTML =
-      '<span class="prow-glyph" aria-hidden="true">' + esc(p.name.replace(/^NODE[- ]?/, "").charAt(0)) + "</span>" +
+    el.innerHTML = glyph(p, "prow-glyph") +
       '<span class="prow-main"><strong>' + esc(p.name) + "</strong><span>" + esc(p.tagline) + "</span></span>" +
       '<span class="prow-meta"><span class="ver">' + (p.version ? "v" + esc(p.version) : esc(statusLabel(p))) + "</span>" +
       '<span class="dl">' + (p.status === "released" ? fmtNum(p.downloads) + " downloads" : "") + "</span></span>";
-    if (p.repo) live(p).then(function (d) {
-      if (d.version) el.querySelector(".ver").textContent = "v" + d.version;
-      if (p.status === "released") el.querySelector(".dl").textContent = fmtNum(d.downloads) + " downloads";
-    });
     return el;
   }
   function fillList(sel, list) {
@@ -190,6 +180,16 @@
     box.innerHTML = "";
     if (!list.length) { box.innerHTML = '<p class="empty">Nothing here yet. Check the Updates page or Discord for what is coming next.</p>'; return; }
     list.forEach(function (p) { box.appendChild(projectRow(p)); });
+  }
+  function featureCard(p) {
+    var shot = (p.screenshots && p.screenshots[0]) || "";
+    return '<article class="fcard plat-' + p.kind + '">' +
+      '<a class="fcard-art" href="' + projectUrl(p) + '" tabindex="-1" aria-hidden="true">' +
+      (p.icon ? '<img src="' + esc(img(p.icon)) + '" alt="" loading="lazy">' : '<span class="fcard-letter">' + esc(p.name.replace(/^NODE[- ]?/, "").charAt(0)) + "</span>") +
+      '<span class="pill plat">' + esc(platNames(p)) + "</span></a>" +
+      '<div class="fcard-body"><h3><a href="' + projectUrl(p) + '">' + esc(p.name) + "</a></h3><p>" + esc(p.tagline) + "</p>" +
+      '<div class="fcard-meta"><span>' + (p.version ? "v" + esc(p.version) : esc(statusLabel(p))) + "</span><span>" + (p.status === "released" ? fmtNum(p.downloads) + " downloads" : "") + "</span></div>" +
+      '<div class="fcard-actions">' + (p.hasDownload && p.status === "released" ? '<a class="btn primary sm" href="' + esc(dlUrl(p)) + '">Download</a>' : "") + '<a class="btn sm" href="' + projectUrl(p) + '">Details</a></div></div></article>';
   }
 
   function discordCounts() {
@@ -211,7 +211,7 @@
     var canvas = $("#graph"); if (!canvas) return;
     var ctx = canvas.getContext("2d"), dpr = Math.min(window.devicePixelRatio || 1, 2);
     var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var COLORS = { windows: "#3ee6ff", android: "#9dff6a", fivem: "#ffb547", games: "#ff4fa3" };
+    var list = PROJECTS.slice(0, 12);
     var nodes = [], hub, W, H, hover = null, t0 = performance.now();
     var tip = $("#graph-tip");
     var mark = new Image(); mark.src = root + "assets/img/node-mark.png";
@@ -222,26 +222,24 @@
       canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       hub = { x: W / 2, y: H / 2 };
       var R = Math.min(W * (W < 480 ? 0.27 : 0.31), H * 0.38);
-      nodes = PROJECTS.map(function (p, i) {
-        var a = (i / PROJECTS.length) * Math.PI * 2 - Math.PI / 2;
+      nodes = list.map(function (p, i) {
+        var a = (i / list.length) * Math.PI * 2 - Math.PI / 2;
         var rr = R * (i % 2 ? 0.82 : 1);
-        return { p: p, a: a, rr: rr, x: hub.x + Math.cos(a) * rr, y: hub.y + Math.sin(a) * rr, c: COLORS[p.platform], phase: Math.random() * 6.28, size: p.status === "released" ? 9 : 7 };
+        return { p: p, a: a, rr: rr, x: hub.x + Math.cos(a) * rr, y: hub.y + Math.sin(a) * rr, c: COLORS[p.kind], phase: Math.random() * 6.28, size: p.status === "released" ? 9 : 7 };
       });
     }
     function draw(now) {
       var t = (now - t0) / 1000;
       ctx.clearRect(0, 0, W, H);
-      // ring
       ctx.strokeStyle = "rgba(141,138,184,.12)"; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(hub.x, hub.y, nodes.length ? nodes[0].rr : 0, 0, 6.283); ctx.stroke();
       nodes.forEach(function (n, i) {
-        if (!reduce) { n.x = hub.x + Math.cos(n.a + Math.sin(t * 0.3 + n.phase) * 0.04) * n.rr; n.y = hub.y + Math.sin(n.a + Math.sin(t * 0.3 + n.phase) * 0.04) * n.rr; }
+        if (!reduce) { var w = Math.sin(t * 0.3 + n.phase) * 0.04; n.x = hub.x + Math.cos(n.a + w) * n.rr; n.y = hub.y + Math.sin(n.a + w) * n.rr; }
         var on = hover === n;
         ctx.strokeStyle = on ? n.c : "rgba(236,235,255,.14)"; ctx.lineWidth = on ? 2 : 1;
-        if (n.p.status === "planning") ctx.setLineDash([3, 5]); else ctx.setLineDash([]);
+        ctx.setLineDash(n.p.status === "planning" ? [3, 5] : []);
         ctx.beginPath(); ctx.moveTo(hub.x, hub.y); ctx.lineTo(n.x, n.y); ctx.stroke();
         ctx.setLineDash([]);
-        // pulse travelling out from the hub
         if (!reduce && n.p.status !== "planning") {
           var k = ((t * 0.35 + i * 0.37) % 1);
           ctx.fillStyle = n.c; ctx.globalAlpha = 1 - k;
@@ -249,11 +247,9 @@
           ctx.globalAlpha = 1;
         }
       });
-      // neighbour links within the same platform
       ctx.strokeStyle = "rgba(236,235,255,.06)";
       for (var i = 0; i < nodes.length; i++) for (var j = i + 1; j < nodes.length; j++)
-        if (nodes[i].p.platform === nodes[j].p.platform) { ctx.beginPath(); ctx.moveTo(nodes[i].x, nodes[i].y); ctx.lineTo(nodes[j].x, nodes[j].y); ctx.stroke(); }
-      // nodes
+        if (nodes[i].p.kind === nodes[j].p.kind) { ctx.beginPath(); ctx.moveTo(nodes[i].x, nodes[i].y); ctx.lineTo(nodes[j].x, nodes[j].y); ctx.stroke(); }
       nodes.forEach(function (n) {
         var on = hover === n, s = n.size + (on ? 3 : 0);
         ctx.shadowColor = n.c; ctx.shadowBlur = on ? 26 : 14;
@@ -263,24 +259,21 @@
         ctx.shadowBlur = 0;
         ctx.fillStyle = on ? "#ecebff" : "rgba(236,235,255,.72)";
         ctx.font = (on ? "600 " : "500 ") + (W < 480 ? "11px" : "13px") + " Manrope, system-ui, sans-serif";
-        var right = n.x >= hub.x - 1;
-        ctx.textAlign = Math.abs(n.x - hub.x) < 12 ? "center" : right ? "left" : "right";
-        var dy = Math.abs(n.x - hub.x) < 12 ? (n.y < hub.y ? -s - 10 : s + 18) : 4;
-        var dx = ctx.textAlign === "center" ? 0 : right ? s + 9 : -s - 9;
-        var tx = n.x + dx, tw = ctx.measureText(n.p.name).width;
+        var right = n.x >= hub.x - 1, center = Math.abs(n.x - hub.x) < 12;
+        ctx.textAlign = center ? "center" : right ? "left" : "right";
+        var dy = center ? (n.y < hub.y ? -s - 10 : s + 18) : 4;
+        var tx = n.x + (center ? 0 : right ? s + 9 : -s - 9), tw = ctx.measureText(n.p.name).width;
         if (ctx.textAlign === "left" && tx + tw > W - 4) tx = W - 4 - tw;
         if (ctx.textAlign === "right" && tx - tw < 4) tx = 4 + tw;
-        if (ctx.textAlign === "center") tx = Math.min(Math.max(tx, tw / 2 + 4), W - tw / 2 - 4);
+        if (center) tx = Math.min(Math.max(tx, tw / 2 + 4), W - tw / 2 - 4);
         ctx.fillText(n.p.name, tx, n.y + dy);
       });
-      // hub
       var pulse = reduce ? 0 : (Math.sin(t * 2) + 1) / 2;
       ctx.fillStyle = "rgba(47,124,240," + (0.08 + pulse * 0.08) + ")";
       ctx.beginPath(); ctx.arc(hub.x, hub.y, 46 + pulse * 6, 0, 6.283); ctx.fill();
       ctx.fillStyle = "#0b0a20"; ctx.strokeStyle = "#2f7cf0"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(hub.x, hub.y, 40, 0, 6.283); ctx.fill(); ctx.stroke();
       if (mark.complete && mark.naturalWidth) ctx.drawImage(mark, hub.x - 27, hub.y - 27, 54, 54);
-      else { ctx.fillStyle = "#ecebff"; ctx.font = "700 15px 'Chakra Petch', system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText("NODE", hub.x, hub.y + 5); }
       if (!reduce) requestAnimationFrame(draw);
     }
     function pick(e) {
@@ -292,7 +285,7 @@
       var n = pick(e);
       if (n !== hover) { hover = n; canvas.style.cursor = n ? "pointer" : "default"; if (reduce) draw(performance.now()); }
       if (n && tip) {
-        tip.innerHTML = "<strong>" + esc(n.p.name) + "</strong>" + esc(PLATFORMS[n.p.platform].name) + ", " + esc(statusLabel(n.p).toLowerCase());
+        tip.innerHTML = "<strong>" + esc(n.p.name) + "</strong>" + esc(platNames(n.p)) + ", " + esc(statusLabel(n.p).toLowerCase());
         tip.style.left = n.x + "px"; tip.style.top = n.y + "px"; tip.hidden = false;
       } else if (tip) tip.hidden = true;
     });
@@ -303,152 +296,196 @@
     (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(function () { requestAnimationFrame(draw); });
   }
 
-  /* ---------- pages ---------- */
+  /* ---------- releases feed ---------- */
   function releaseFeed(limit) {
-    var withRepo = PROJECTS.filter(function (p) { return p.repo; });
-    return Promise.all(withRepo.map(function (p) { return getReleases(p.repo).then(function (r) { return { p: p, r: r }; }); }))
-      .then(function (all) {
-        var items = [], anyLive = false;
-        all.forEach(function (x) {
-          if (x.r && x.r.length) { anyLive = true; x.r.forEach(function (r) { items.push({ p: x.p, version: String(r.tag).replace(/^v/i, ""), date: r.date, body: r.body, url: r.url, pre: r.pre }); }); }
-        });
-        // fill in projects GitHub couldn't give us
-        window.NODE_FALLBACK_RELEASES.forEach(function (f) {
-          var p = bySlug(f.slug);
-          var hasLive = all.some(function (x) { return x.p.slug === f.slug && x.r && x.r.length; });
-          if (p && !hasLive) items.push({ p: p, version: f.version, date: f.date, body: f.notes, url: projectUrl(p), local: true });
-        });
-        items.sort(function (a, b) { return new Date(b.date) - new Date(a.date); });
-        return { items: limit ? items.slice(0, limit) : items, live: anyLive };
+    var get = API ? fetch(API + "/api/releases").then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { return { items: j.releases, live: true }; }) : Promise.reject();
+    return get.catch(function () {
+      return loadProjects().then(function () {
+        var items = window.NODE_FALLBACK_RELEASES.map(function (f) { var p = bySlug(f.slug) || {}; return { slug: f.slug, name: p.name || f.slug, category: p.category, platforms: p.platforms, version: f.version, date: f.date, body: f.notes, url: "" }; });
+        return { items: items, live: false };
       });
+    }).then(function (f) { if (limit) f.items = f.items.slice(0, limit); return f; });
   }
   function releaseItem(it, full) {
-    var body = full ? md(it.body) : "<p>" + esc((it.body || "").replace(/^\s*[-*+]\s+/gm, "").replace(/[#*`>\[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 150)) + ((it.body || "").length > 150 ? "…" : "") + "</p>";
-    return '<article class="rel plat-' + it.p.platform + '">' +
+    var k = kind(it), href = root + "project.html?p=" + encodeURIComponent(it.slug);
+    var body = full ? md(it.body) : (it.body ? "<p>" + esc(plain(it.body, 150)) + "</p>" : "");
+    return '<article class="rel plat-' + k + '">' +
       '<time datetime="' + esc(it.date) + '">' + esc(fmtDate(it.date)) + "</time>" +
-      '<div class="rel-body"><h3><a href="' + projectUrl(it.p) + '">' + esc(it.p.name) + "</a> <span class=\"ver\">v" + esc(it.version) + "</span>" + (it.pre ? ' <span class="pill">Pre-release</span>' : "") + "</h3>" +
-      '<div class="notes">' + (body || "<p>No release notes.</p>") + "</div>" +
-      (it.url && !it.local ? '<a class="textlink" href="' + esc(it.url) + '" target="_blank" rel="noopener">Open on GitHub</a>' : "") +
+      '<div class="rel-body"><h3><a href="' + href + '">' + esc(it.name) + '</a> <span class="ver">v' + esc(it.version) + "</span>" + (it.pre ? ' <span class="pill">Pre-release</span>' : "") + "</h3>" +
+      '<div class="notes">' + (body || '<p class="muted">No release notes.</p>') + "</div>" +
+      (it.url ? '<a class="textlink" href="' + esc(it.url) + '" target="_blank" rel="noopener">Open on GitHub</a>' : "") +
       "</div></article>";
   }
 
+  /* ---------- pages ---------- */
   var pages = {
     home: function () {
-      nodeGraph();
-      ["windows", "android", "fivem", "games"].forEach(function (pl) {
-        fillList("#list-" + pl, PROJECTS.filter(function (p) { return p.platform === pl; }));
-        var c = $("#count-" + pl); if (c) { var n = PROJECTS.filter(function (p) { return p.platform === pl; }).length; c.textContent = n + (n === 1 ? " project" : " projects"); }
+      loadProjects().then(function () {
+        nodeGraph();
+        var lanes = {
+          desktop: PROJECTS.filter(function (p) { return p.category === "software" && !isMobile(p); }),
+          mobile: PROJECTS.filter(isMobile),
+          fivem: PROJECTS.filter(function (p) { return p.category === "fivem"; }),
+          games: PROJECTS.filter(function (p) { return p.category === "games"; })
+        };
+        Object.keys(lanes).forEach(function (k) {
+          fillList("#list-" + k, lanes[k]);
+          var c = $("#count-" + k), n = lanes[k].length; if (c) c.textContent = n + (n === 1 ? " project" : " projects");
+        });
+        var feat = PROJECTS.filter(function (p) { return p.featured; }).slice(0, 6);
+        var fbox = $("#featured");
+        if (fbox) { if (feat.length) fbox.innerHTML = feat.map(featureCard).join(""); else $("#featured-wrap").hidden = true; }
+        var dl = 0; PROJECTS.forEach(function (p) { dl += p.downloads || 0; });
+        $("#total-dl").textContent = fmtNum(dl);
+        $("#total-projects").textContent = PROJECTS.length;
+        var plats = {}; PROJECTS.forEach(function (p) { plats[p.kind] = 1; });
+        $("#total-platforms").textContent = Object.keys(plats).length;
+        var legend = $("#graph-legend");
+        if (legend) legend.innerHTML = Object.keys(plats).map(function (k) { return '<span class="plat-' + k + '">' + ({ windows: "Windows", android: "Android", ios: "iOS", fivem: "FiveM", games: "Games" })[k] + "</span>"; }).join("");
       });
       releaseFeed(4).then(function (f) { $("#latest").innerHTML = f.items.map(function (it) { return releaseItem(it, false); }).join(""); });
-      var dl = 0, pending = PROJECTS.filter(function (p) { return p.status === "released"; });
-      Promise.all(pending.map(live)).then(function (ds) { ds.forEach(function (d) { dl += d.downloads || 0; }); var el = $("#total-dl"); if (el) el.textContent = fmtNum(dl); });
       discordCounts();
     },
     software: function () {
-      var pl = param("platform");
-      var list = PROJECTS.filter(function (p) { return p.platform === "windows" || p.platform === "android"; });
-      document.querySelectorAll(".filter button").forEach(function (b) {
-        var v = b.getAttribute("data-f");
-        if ((pl || "all") === v) b.setAttribute("aria-pressed", "true");
-        b.addEventListener("click", function () {
-          document.querySelectorAll(".filter button").forEach(function (x) { x.setAttribute("aria-pressed", "false"); });
-          b.setAttribute("aria-pressed", "true");
-          history.replaceState(null, "", v === "all" ? "software.html" : "software.html?platform=" + v);
-          fillList("#list", v === "all" ? list : list.filter(function (p) { return p.platform === v; }));
+      loadProjects().then(function () {
+        var list = PROJECTS.filter(function (p) { return p.category === "software"; });
+        var has = function (pl) { return list.some(function (p) { return p.platforms.indexOf(pl) > -1; }); };
+        var bar = $(".filter");
+        bar.innerHTML = '<button data-f="all">All</button>' + ["windows", "android", "ios", "macos", "linux", "web"].filter(has).map(function (pl) { return '<button data-f="' + pl + '">' + PLAT[pl] + "</button>"; }).join("");
+        var pick = function (v) { return v === "all" ? list : list.filter(function (p) { return p.platforms.indexOf(v) > -1; }); };
+        var cur = param("platform") || "all";
+        $$("button", bar).forEach(function (b) {
+          var v = b.getAttribute("data-f");
+          b.setAttribute("aria-pressed", v === cur ? "true" : "false");
+          b.addEventListener("click", function () {
+            $$("button", bar).forEach(function (x) { x.setAttribute("aria-pressed", "false"); });
+            b.setAttribute("aria-pressed", "true");
+            history.replaceState(null, "", v === "all" ? "software.html" : "software.html?platform=" + v);
+            fillList("#list", pick(v));
+          });
         });
+        fillList("#list", pick(cur));
       });
-      fillList("#list", pl ? list.filter(function (p) { return p.platform === pl; }) : list);
     },
-    fivem: function () { fillList("#list", PROJECTS.filter(function (p) { return p.platform === "fivem"; })); discordCounts(); },
+    fivem: function () { loadProjects().then(function () { fillList("#list", PROJECTS.filter(function (p) { return p.category === "fivem"; })); }); },
     games: function () {
-      var so = bySlug("strike-one");
-      if (so && so.repo) live(so).then(function (d) {
-        var b = $("#so-download");
-        if (b && d.download) { b.href = d.download; b.hidden = false; $("#so-ver").textContent = "Latest build v" + d.version + ", " + fmtDate(d.date); }
+      loadProjects().then(function () {
+        var others = PROJECTS.filter(function (p) { return p.category === "games" && ["strike-one", "open-world-rp"].indexOf(p.slug) < 0; });
+        if (others.length) { $("#more-games").hidden = false; fillList("#more-games-list", others); }
+        var so = bySlug("strike-one");
+        if (so && so.hasDownload && API) {
+          var b = $("#so-download"); b.href = dlUrl(so); b.hidden = false;
+          if (so.version) $("#so-ver").textContent = "Latest build v" + so.version + (so.date ? ", " + fmtDate(so.date) : "");
+        }
       });
     },
     updates: function () {
       releaseFeed(0).then(function (f) {
-        $("#feed").innerHTML = f.items.map(function (it) { return releaseItem(it, true); }).join("");
-        if (!f.live) $("#feed-note").hidden = false;
+        $("#feed").innerHTML = f.items.map(function (it) { return releaseItem(it, true); }).join("") || '<p class="empty">No releases yet.</p>';
+        if (!f.live && API) $("#feed-note").hidden = false;
       });
     },
     project: function () {
-      var p = bySlug(param("p"));
-      var main = $("#project");
-      if (!p) {
-        main.innerHTML = '<section class="wrap pad"><h1>Project not found</h1><p class="lead">That link doesn\'t match any NODE project. Pick one from the list below.</p><div class="plist" id="list"></div></section>';
-        fillList("#list", PROJECTS); return;
-      }
-      document.title = p.name + " | NODE Development";
-      document.body.className += " plat-" + p.platform;
-      var pf = PLATFORMS[p.platform];
-      main.innerHTML =
-        '<section class="phero"><div class="wrap">' +
-        '<a class="crumb" href="' + root + pf.page + '">' + esc(pf.plural) + "</a>" +
-        '<h1>' + esc(p.name) + "</h1>" +
-        '<p class="ptag">' + esc(p.tagline) + "</p>" +
-        '<div class="pfacts"><span class="pill plat">' + esc(pf.name) + '</span><span class="pill">' + esc(statusLabel(p)) + "</span>" +
-        '<span id="p-ver">' + (p.version ? "Version " + esc(p.version) : "") + "</span>" +
-        '<span id="p-date">' + (p.date ? "Updated " + esc(fmtDate(p.date)) : "") + "</span>" +
-        '<span id="p-dl">' + (p.status === "released" ? fmtNum(p.downloads) + " downloads" : "") + "</span></div>" +
-        '<div class="actions" id="p-actions"></div>' +
-        "</div></section>" +
-        '<section class="wrap pad pgrid">' +
-        '<div><h2>About</h2><p class="lead">' + esc(p.description) + "</p>" +
-        (p.features.length ? "<h2>Features</h2><ul class=\"ticks\">" + p.features.map(function (f) { return "<li>" + esc(f) + "</li>"; }).join("") + "</ul>" : "") +
-        '<div id="p-notes"></div></div>' +
-        "<aside>" + (p.requirements.length ? '<div class="panel"><h2>Requirements</h2><ul class="plain">' + p.requirements.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul></div>" : "") +
-        '<div class="panel" id="p-history" hidden><h2>Release history</h2><ol class="history"></ol></div>' +
-        '<div class="panel"><h2>Need help?</h2><p>Report bugs or ask questions in the NODE Discord.</p><a class="textlink" href="https://discord.gg/' + CFG.discordInvite + '" target="_blank" rel="noopener">Join the Discord</a></div>' +
-        "</aside></section>";
-
-      function actions(d) {
-        var a = $("#p-actions"), h = "";
-        if (d && d.download) h += '<a class="btn primary" href="' + esc(d.download) + '">Download v' + esc(d.version) + (d.size ? ' <small>' + (d.size / 1048576).toFixed(1) + " MB</small>" : "") + "</a>";
-        if (p.site) h += '<a class="btn' + (h ? "" : " primary") + '" href="' + esc(p.site) + '" target="_blank" rel="noopener">Visit the ' + esc(p.name) + " site</a>";
-        if (d && d.releaseUrl) h += '<a class="btn" href="' + esc(d.releaseUrl) + '" target="_blank" rel="noopener">View release on GitHub</a>';
-        if (!h) h = '<a class="btn" href="https://discord.gg/' + CFG.discordInvite + '" target="_blank" rel="noopener">Follow progress on Discord</a>';
-        a.innerHTML = h;
-      }
-      actions(null);
-      if (p.repo) live(p).then(function (d) {
-        actions(d);
-        if (d.version) $("#p-ver").textContent = "Version " + d.version;
-        if (d.date) $("#p-date").textContent = "Updated " + fmtDate(d.date);
-        if (p.status === "released") $("#p-dl").textContent = fmtNum(d.downloads) + " downloads";
-        if (d.releases.length) {
-          var latest = d.releases[0];
-          if (latest.body) $("#p-notes").innerHTML = "<h2>What's new in v" + esc(String(latest.tag).replace(/^v/i, "")) + '</h2><div class="notes">' + md(latest.body) + "</div>";
-          var hist = $("#p-history"); hist.hidden = false;
-          hist.querySelector("ol").innerHTML = d.releases.slice(0, 10).map(function (r) {
-            return '<li><a href="' + esc(r.url) + '" target="_blank" rel="noopener">v' + esc(String(r.tag).replace(/^v/i, "")) + "</a><time>" + esc(fmtDate(r.date)) + "</time></li>";
-          }).join("");
-        }
-      });
+      var slug = param("p"), main = $("#project");
+      var get = API ? fetch(API + "/api/projects/" + encodeURIComponent(slug || "")).then(function (r) { if (r.status === 404) return null; if (!r.ok) throw 0; return r.json().then(function (j) { return normalize(j.project); }); })
+        : Promise.reject();
+      get.catch(function () { return loadProjects().then(function () { var p = bySlug(slug); return p ? Object.assign({ releases: [] }, p) : null; }); })
+        .then(function (p) { if (!p) return notFound(main); renderProject(main, p); });
     },
-    admin: function () {
-      $("#cc-link").href = CFG.commandCenterUrl;
-      $("#cc-url").textContent = CFG.commandCenterUrl.replace(/^https?:\/\//, "");
-      var tbody = $("#rel-status");
-      PROJECTS.forEach(function (p) {
-        var tr = document.createElement("tr");
-        tr.innerHTML = "<td>" + esc(p.name) + "</td><td>" + (p.repo ? '<a href="https://github.com/' + esc(p.repo) + '" target="_blank" rel="noopener">' + esc(p.repo) + "</a>" : "<span class=\"muted\">No repo set</span>") + '</td><td class="st">' + (p.repo ? "Checking…" : "") + '</td><td class="v"></td><td class="d"></td>';
-        tbody.appendChild(tr);
-        if (p.repo) live(p).then(function (d) {
-          tr.querySelector(".st").innerHTML = d.live ? '<span class="ok">Connected</span>' : '<span class="bad">Not found or GitHub unreachable</span>';
-          tr.querySelector(".v").textContent = d.version ? "v" + d.version : "";
-          tr.querySelector(".d").textContent = d.live ? fmtNum(d.downloads) : "";
-        });
-      });
-      $("#clear-cache").addEventListener("click", function () {
-        try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("nd-rel:") === 0) localStorage.removeItem(k); }); } catch (e) {}
-        location.reload();
-      });
-      discordCounts();
-    }
+    "404": function () {}
   };
+
+  function notFound(main) {
+    main.innerHTML = '<section class="wrap pad"><h1>Project not found</h1><p class="lead">That link doesn\'t match any NODE project. Pick one from the list below.</p><div class="plist biglist" id="list"></div></section>';
+    loadProjects().then(function () { fillList("#list", PROJECTS); });
+  }
+
+  function renderProject(main, p) {
+    document.title = p.name + " | NODE Development";
+    document.body.classList.add("plat-" + p.kind);
+    var back = p.category === "fivem" ? ["fivem.html", "FiveM scripts"] : p.category === "games" ? ["games.html", "Games"] : ["software.html" + (p.platforms[0] && p.platforms[0] !== "windows" ? "?platform=" + p.platforms[0] : ""), "Software"];
+    var shots = (p.screenshots || []).map(img);
+    var canDl = p.hasDownload && p.status === "released";
+    var dlBtn = canDl ? '<a class="btn primary big" href="' + esc(dlUrl(p)) + '">Download' + (p.platforms.length === 1 ? " for " + esc(PLAT[p.platforms[0]]) : "") + (p.size ? " <small>" + mb(p.size) + "</small>" : "") + "</a>" : "";
+    var siteBtn = p.site ? '<a class="btn' + (canDl ? "" : " primary big") + '" href="' + esc(p.site) + '" target="_blank" rel="noopener">Visit the ' + esc(p.name) + " site</a>" : "";
+    var tabs = [["overview", "Overview"]];
+    if (p.releases && p.releases.length) tabs.push(["changelog", "Changelog"]);
+    if (p.install) tabs.push(["install", "Installation"]);
+
+    main.innerHTML =
+      '<section class="phero"><div class="wrap">' +
+      '<a class="crumb" href="' + root + back[0] + '">' + esc(back[1]) + "</a>" +
+      '<div class="phead">' + glyph(p, "picon") +
+      '<div class="phead-text"><h1>' + esc(p.name) + "</h1>" +
+      (p.tagline ? '<p class="ptag">' + esc(p.tagline) + "</p>" : "") +
+      '<div class="pfacts"><span class="pill plat">' + esc(platNames(p)) + '</span><span class="pill">' + esc(statusLabel(p)) + '</span><span class="pill free">' + esc(p.price || "Free") + "</span>" +
+      (p.version ? "<span>Version " + esc(p.version) + "</span>" : "") +
+      (p.status === "released" ? "<span>" + fmtNum(p.downloads) + " downloads</span>" : "") + "</div></div>" +
+      '<div class="phead-cta">' + dlBtn + siteBtn + (p.date ? '<small class="muted">Updated ' + esc(fmtDate(p.date)) + "</small>" : "") + "</div>" +
+      "</div></div></section>" +
+      '<section class="wrap pad pgrid"><div>' +
+      (shots.length ? '<div class="gallery"><button class="gallery-main" type="button" aria-label="Enlarge screenshot"><img id="g-main" src="' + esc(shots[0]) + '" alt="' + esc(p.name) + ' screenshot 1"></button>' +
+        (shots.length > 1 ? '<div class="thumbs">' + shots.map(function (s, i) { return '<button type="button" data-i="' + i + '"' + (i ? "" : ' aria-current="true"') + '><img src="' + esc(s) + '" alt="Screenshot ' + (i + 1) + '" loading="lazy"></button>'; }).join("") + "</div>" : "") + "</div>" : "") +
+      '<div class="tabs" role="tablist">' + tabs.map(function (t, i) { return '<button role="tab" id="tab-' + t[0] + '" aria-controls="pane-' + t[0] + '" aria-selected="' + (i ? "false" : "true") + '">' + t[1] + "</button>"; }).join("") + "</div>" +
+      '<div class="pane" role="tabpanel" id="pane-overview" aria-labelledby="tab-overview">' +
+      (p.description ? '<p class="lead">' + esc(p.description) + "</p>" : "") +
+      (p.features && p.features.length ? '<h2>Features</h2><ul class="ticks">' + p.features.map(function (f) { return "<li>" + esc(f) + "</li>"; }).join("") + "</ul>" : "") +
+      "</div>" +
+      (p.releases && p.releases.length ? '<div class="pane" role="tabpanel" id="pane-changelog" aria-labelledby="tab-changelog" hidden>' + p.releases.map(function (r) {
+        return '<article class="changelog"><header><h3>Version ' + esc(String(r.tag).replace(/^v/i, "")) + (r.pre ? ' <span class="pill">Pre-release</span>' : "") + "</h3><time>" + esc(fmtDate(r.date)) + '</time></header><div class="notes">' + (md(r.body) || '<p class="muted">No release notes.</p>') + '</div><a class="textlink" href="' + esc(r.url) + '" target="_blank" rel="noopener">Open on GitHub</a></article>';
+      }).join("") + "</div>" : "") +
+      (p.install ? '<div class="pane" role="tabpanel" id="pane-install" aria-labelledby="tab-install" hidden><h2>Installation</h2><div class="notes">' + md(p.install) + "</div></div>" : "") +
+      "</div><aside>" +
+      '<div class="panel"><h2>Download information</h2><dl class="facts">' +
+      "<dt>Platform</dt><dd>" + esc(platNames(p)) + "</dd><dt>Price</dt><dd>" + esc(p.price || "Free") + "</dd><dt>Status</dt><dd>" + esc(statusLabel(p)) + "</dd>" +
+      (p.version ? "<dt>Latest version</dt><dd>" + esc(p.version) + "</dd>" : "") +
+      (p.date ? "<dt>Release date</dt><dd>" + esc(fmtDate(p.date)) + "</dd>" : "") +
+      (p.size ? "<dt>File size</dt><dd>" + mb(p.size) + "</dd>" : "") +
+      (p.status === "released" ? "<dt>Downloads</dt><dd>" + fmtNum(p.downloads) + "</dd>" : "") +
+      "</dl>" + (dlBtn ? '<div class="panel-cta">' + dlBtn.replace("btn primary big", "btn primary full") + "</div>" : "") + "</div>" +
+      (p.requirements && p.requirements.length ? '<div class="panel"><h2>System requirements</h2><ul class="plain">' + p.requirements.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul></div>" : "") +
+      '<div class="panel"><h2>Need help?</h2><p>Report bugs or ask questions in the NODE Discord.</p><a class="textlink" href="https://discord.gg/' + CFG.discordInvite + '" target="_blank" rel="noopener">Join the Discord</a></div>' +
+      "</aside></section>" +
+      '<div class="lightbox" id="lightbox" hidden><button class="lb-close" type="button" aria-label="Close">×</button><button class="lb-nav lb-prev" type="button" aria-label="Previous screenshot">‹</button><img alt=""><button class="lb-nav lb-next" type="button" aria-label="Next screenshot">›</button></div>';
+
+    // tabs
+    $$(".tabs button", main).forEach(function (b, i, all) {
+      b.addEventListener("click", function () {
+        all.forEach(function (x) { x.setAttribute("aria-selected", "false"); $("#" + x.getAttribute("aria-controls")).hidden = true; });
+        b.setAttribute("aria-selected", "true"); $("#" + b.getAttribute("aria-controls")).hidden = false;
+      });
+      b.addEventListener("keydown", function (e) {
+        var d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!d) return;
+        var n = all[(i + d + all.length) % all.length]; n.click(); n.focus();
+      });
+    });
+    if ($$(".tabs button", main).length < 2) $(".tabs", main).hidden = true;
+    // gallery + lightbox
+    if (shots.length) {
+      var cur = 0, lb = $("#lightbox"), lbImg = $("img", lb);
+      var set = function (i) {
+        cur = (i + shots.length) % shots.length;
+        $("#g-main").src = shots[cur]; $("#g-main").alt = p.name + " screenshot " + (cur + 1);
+        $$(".thumbs button", main).forEach(function (t, k) { t.setAttribute("aria-current", k === cur ? "true" : "false"); });
+        lbImg.src = shots[cur];
+      };
+      $$(".thumbs button", main).forEach(function (t) { t.addEventListener("click", function () { set(+t.getAttribute("data-i")); }); });
+      var open = function () { lbImg.src = shots[cur]; lb.hidden = false; $(".lb-close", lb).focus(); document.body.style.overflow = "hidden"; };
+      var close = function () { lb.hidden = true; document.body.style.overflow = ""; $(".gallery-main", main).focus(); };
+      $(".gallery-main", main).addEventListener("click", open);
+      $(".lb-close", lb).addEventListener("click", close);
+      lb.addEventListener("click", function (e) { if (e.target === lb) close(); });
+      $(".lb-prev", lb).addEventListener("click", function () { set(cur - 1); });
+      $(".lb-next", lb).addEventListener("click", function () { set(cur + 1); });
+      if (shots.length < 2) $$(".lb-nav", lb).forEach(function (b) { b.hidden = true; });
+      document.addEventListener("keydown", function (e) {
+        if (lb.hidden) return;
+        if (e.key === "Escape") close(); if (e.key === "ArrowLeft") set(cur - 1); if (e.key === "ArrowRight") set(cur + 1);
+      });
+    }
+  }
 
   renderChrome();
   if (pages[page]) pages[page]();
+  trackVisit();
 })();

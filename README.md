@@ -2,11 +2,12 @@
 
 The main site for NODE Development, hosted on GitHub Pages at https://nodedevfivem.github.io
 
-## Editing projects
-All project info lives in `assets/js/data.js`. Set each project's `repo` to the GitHub repo that holds its Releases.
-The site then reads the version, changelog, download link and download count from GitHub automatically.
+## How it works
+- Projects, icons, screenshots and stats come from the node-api Cloudflare Worker.
+  Set its address as `apiBase` in `assets/js/data.js`.
+- If the Worker can't be reached, the site shows the backup project list in `data.js`.
+- Downloads come from each app's GitHub Releases.
 
-## Owner console
-`/admin/` is hidden and not linked. Open it by typing `nodeadmin` anywhere on the site (outside a text box),
-or by triple-clicking the footer logo. It links to the Node Social Command Center, which has its own login.
-Change the secret word in `data.js` (`adminSecret`).
+## Admin panel
+Go to `/admin/` and sign in. You can also type `nodeadmin` anywhere on the site,
+or triple-click the footer logo.

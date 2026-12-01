@@ -1,7 +1,8 @@
 /*
   NODE Development: project data
   -------------------------------------------------------------
-  This is the one file you edit when you add or change a project.
+  Once the backend (apiBase) is connected, projects are managed in the
+  admin panel and this list is only used if the backend can't be reached.
 
   repo:      "owner/name" of the GitHub repo that holds the Releases.
              The site reads the latest version, changelog, download
@@ -12,13 +13,15 @@
   status:    "released" | "development" | "planning"
 */
 window.NODE_CONFIG = {
+  // Address of your node-api Cloudflare Worker, e.g. "https://node-api.yourname.workers.dev"
+  // Leave empty to show the built-in project list below.
+  apiBase: "",
   githubUser: "nodedevfivem",
   discordInvite: "nDNpeZGPjC",
   // Owner-only Node Social Command Center (protected by its own login)
   commandCenterUrl: "https://nodedev-dr3.pages.dev/app",
   // Type this anywhere on the site to open the owner console
-  adminSecret: "nodeadmin",
-  releaseCacheMinutes: 30
+  adminSecret: "nodeadmin"
 };
 
 window.NODE_PLATFORMS = {

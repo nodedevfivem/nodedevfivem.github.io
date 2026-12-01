@@ -3,57 +3,211 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Owner console | NODE Development</title>
-<meta name="description" content="Owner console.">
-<meta name="theme-color" content="#08071a">
-<meta property="og:title" content="Owner console | NODE Development">
-<meta property="og:description" content="Owner console.">
-<meta property="og:type" content="website">
-<meta property="og:image" content="https://nodedevfivem.github.io/assets/img/og-image.png">
-<meta name="twitter:card" content="summary_large_image">
+<title>Admin | NODE Development</title>
 <meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#08071a">
 <link rel="icon" href="../assets/img/favicon.png" type="image/png">
-<link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/css/style.css">
+<link rel="stylesheet" href="../assets/css/admin.css">
 </head>
-<body data-page="admin" data-root="../" class="admin-body">
-<div class="wrap">
-  <div class="admin-top">
-    <a class="brand" href="../index.html"><img class="logo-mark" src="../assets/img/node-mark.png" alt="" width="34" height="34"><span>NODE<b>Owner console</b></span></a>
-    <a class="textlink" href="../index.html">Back to site</a>
-  </div>
-  <main id="main">
-    <div class="cc">
-      <section class="cc-main plat-windows">
-        <h1>Node Social Command Center</h1>
-        <p class="lead">Compose once and post to your Facebook Pages, TikTok and group checklist. Sign in with your owner account.</p>
-        <div class="actions"><a class="btn primary" id="cc-link" href="#" target="_blank" rel="noopener">Open Command Center</a></div>
-        <p class="url" id="cc-url"></p>
-      </section>
-      <section class="panel">
-        <h2>Quick links</h2>
-        <div class="quick">
-          <a href="https://github.com/nodedevfivem?tab=repositories" target="_blank" rel="noopener">GitHub repos<small>Releases and code</small></a>
-          <a href="https://github.com/nodedevfivem/nodedevfivem.github.io" target="_blank" rel="noopener">This website's repo<small>Edit pages and data.js</small></a>
-          <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare<small>Pages and KV</small></a>
-          <a href="https://strikeone.pages.dev" target="_blank" rel="noopener">Strike One site<small>strikeone.pages.dev</small></a>
-          <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">Meta developer apps<small>Node Command Center app</small></a>
-          <a href="https://discord.gg/nDNpeZGPjC" target="_blank" rel="noopener">NODE Discord<small><span data-discord hidden></span></small></a>
-        </div>
-      </section>
+<body class="adm" data-page="admin" data-root="../">
+
+<!-- Sign in / first-time setup -->
+<section id="auth" class="auth" hidden>
+  <div class="auth-card">
+    <img src="../assets/img/node-logo.png" alt="NODE Development" class="auth-logo" width="120" height="124">
+    <div id="no-api" hidden>
+      <h1>Connect the backend</h1>
+      <p>The admin panel needs the node-api Worker. Put its address in <code>assets/js/data.js</code> as <code>apiBase</code>, then reload this page.</p>
     </div>
-    <section class="panel">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Release status</h2><button class="btn" id="clear-cache">Refresh from GitHub</button></div>
-      <p>Shows whether each project's repo in <code>assets/js/data.js</code> is reachable. Fix any repo marked in amber so its version and downloads update automatically.</p>
-      <div class="table-wrap"><table><thead><tr><th>Project</th><th>Repo</th><th>Status</th><th>Latest</th><th>Downloads</th></tr></thead><tbody id="rel-status"></tbody></table></div>
+    <form id="setup-form" hidden>
+      <h1>Create the owner account</h1>
+      <p>This only happens once. Enter the setup key you saved in Cloudflare.</p>
+      <label>Setup key<input name="setupKey" type="password" required autocomplete="off"></label>
+      <label>Username<input name="username" required autocomplete="username" minlength="3" maxlength="32"></label>
+      <label>Password<input name="password" type="password" required autocomplete="new-password" minlength="10"></label>
+      <label>Confirm password<input name="confirm" type="password" required autocomplete="new-password" minlength="10"></label>
+      <p class="form-err" role="alert"></p>
+      <button class="btn primary" type="submit">Create owner account</button>
+    </form>
+    <form id="login-form" hidden>
+      <h1>Sign in</h1>
+      <p>For the NODE Development owner and admins.</p>
+      <label>Username<input name="username" required autocomplete="username"></label>
+      <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+      <p class="form-err" role="alert"></p>
+      <button class="btn primary" type="submit">Sign in</button>
+    </form>
+    <a class="textlink back" href="../index.html">Back to the website</a>
+  </div>
+</section>
+
+<!-- Panel -->
+<div id="panel" class="panel-shell" hidden>
+  <aside class="side">
+    <a class="brand" href="../index.html"><img class="logo-mark" src="../assets/img/node-mark.png" alt="" width="34" height="34"><span>NODE<b>Admin</b></span></a>
+    <nav class="side-nav" aria-label="Admin">
+      <button data-view="dashboard">Dashboard</button>
+      <button data-view="apps">Apps</button>
+      <button data-view="accounts" data-owner>Accounts</button>
+      <button data-view="me">My account</button>
+    </nav>
+    <a class="cc-mini" id="cc-mini" target="_blank" rel="noopener">Node Social Command Center</a>
+    <div class="side-user"><span id="who"></span><button class="textlink" id="logout" type="button">Sign out</button></div>
+  </aside>
+
+  <main id="main" class="adm-main">
+    <!-- Dashboard -->
+    <section data-v="dashboard">
+      <header class="adm-head">
+        <h1>Dashboard</h1>
+        <div class="seg" role="group" aria-label="Date range">
+          <button data-days="7">7 days</button><button data-days="30" aria-pressed="true">30 days</button><button data-days="90">90 days</button>
+        </div>
+      </header>
+      <div class="tiles">
+        <div class="tile"><span>Visitors</span><strong id="t-vis">–</strong><small id="t-vis-today"></small></div>
+        <div class="tile"><span>Page views</span><strong id="t-views">–</strong><small id="t-views-today"></small></div>
+        <div class="tile"><span>Downloads</span><strong id="t-dl">–</strong><small id="t-dl-today"></small></div>
+        <a class="tile tile-cc" id="cc-tile" target="_blank" rel="noopener"><span>Node Social Command Center</span><strong>Open</strong><small>Post to Facebook and TikTok</small></a>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Visitors and page views</h2><div class="legend-row"><span class="lg lg-a">Visitors</span><span class="lg lg-b">Page views</span></div></div>
+        <div class="chart" id="traffic-chart"></div>
+        <details class="tbl-toggle"><summary>Show as table</summary><div class="table-wrap" id="traffic-table"></div></details>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Downloads per app</h2><span class="muted small" id="dl-range"></span></div>
+        <div class="table-wrap"><table class="dl-table"><thead><tr><th>App</th><th class="bar-col">In this range</th><th class="num">All time on site</th><th class="num">GitHub total</th></tr></thead><tbody id="dl-apps"></tbody></table></div>
+        <p class="muted small">"On site" counts clicks on the site's Download buttons, plus the counts carried over from your old site. "GitHub total" includes downloads from in-app updates.</p>
+      </div>
+      <div class="grid3">
+        <div class="card"><h2>Top pages</h2><div class="bars" id="top-pages"></div></div>
+        <div class="card"><h2>Where visitors come from</h2><div class="bars" id="referrers"></div></div>
+        <div class="card"><h2>Countries</h2><div class="bars" id="countries"></div></div>
+      </div>
     </section>
-    <p class="muted" style="font-size:.88rem;margin:24px 0 48px">This page is hidden from search engines and not linked anywhere on the site. The Command Center keeps its own login, so nobody gets in without your owner account.</p>
+
+    <!-- Apps -->
+    <section data-v="apps" hidden>
+      <header class="adm-head"><h1>Apps</h1><button class="btn primary" id="add-app" type="button">Add app</button></header>
+      <div class="card flush"><div class="table-wrap"><table class="apps-table"><thead><tr><th>App</th><th>Category</th><th>Version</th><th class="num">Downloads</th><th>GitHub</th><th>On site</th><th></th></tr></thead><tbody id="apps-list"></tbody></table></div></div>
+    </section>
+
+    <!-- App editor -->
+    <section data-v="edit" hidden>
+      <header class="adm-head"><div><button class="textlink" type="button" data-go="apps">Back to apps</button><h1 id="edit-title">Add app</h1></div></header>
+      <form id="app-form" class="editor" novalidate>
+        <div class="card">
+          <h2>Basics</h2>
+          <div class="row2">
+            <label>Name<input name="name" required maxlength="80"></label>
+            <label>Address name<input name="slug" required pattern="[a-z0-9][a-z0-9-]{1,59}" maxlength="60"><small>Used in the link: project.html?p=<b id="slug-preview">…</b></small></label>
+          </div>
+          <div class="row2">
+            <label>Category<select name="category"><option value="software">Software</option><option value="fivem">FiveM</option><option value="games">Games</option></select></label>
+            <label>Status<select name="status"><option value="released">Released</option><option value="development">In development</option><option value="planning">In planning</option></select></label>
+          </div>
+          <label>Tagline<input name="tagline" maxlength="120" placeholder="Modern browsing, NODE powered."></label>
+          <label>Description<textarea name="description" rows="4" maxlength="3000"></textarea></label>
+        </div>
+
+        <div class="card">
+          <h2>Download</h2>
+          <label>GitHub repo<div class="inline"><input name="repo" placeholder="nodedevfivem/NODE-TV" maxlength="120"><button class="btn" type="button" id="check-repo">Check repo</button></div>
+            <small>Paste the repo that holds the app's Releases. The newest file, version and changelog are picked up automatically.</small></label>
+          <div id="repo-result" class="repo-result" hidden></div>
+          <fieldset class="plats"><legend>Platforms</legend>
+            <label><input type="checkbox" name="platforms" value="windows">Windows</label>
+            <label><input type="checkbox" name="platforms" value="android">Android</label>
+            <label><input type="checkbox" name="platforms" value="ios">iOS</label>
+            <label><input type="checkbox" name="platforms" value="macos">macOS</label>
+            <label><input type="checkbox" name="platforms" value="linux">Linux</label>
+            <label><input type="checkbox" name="platforms" value="web">Web</label>
+            <label><input type="checkbox" name="platforms" value="fivem">FiveM server</label>
+          </fieldset>
+          <details class="more"><summary>No GitHub repo? Add a link and version by hand</summary>
+            <label>Download link<input name="download_url" placeholder="https://" maxlength="600"></label>
+            <div class="row2">
+              <label>Version<input name="manual_version" placeholder="1.0.0" maxlength="30"></label>
+              <label>Release date<input name="manual_date" type="date"></label>
+            </div>
+          </details>
+        </div>
+
+        <div class="card">
+          <h2>Images</h2>
+          <div class="img-row">
+            <div><span class="lbl">Icon</span><div class="icon-drop" id="icon-drop"><img id="icon-preview" alt="" hidden><span>Square image, at least 256 px</span></div>
+              <div class="inline small-gap"><label class="btn file-btn">Upload icon<input type="file" accept="image/*" id="icon-file" hidden></label><button class="textlink" type="button" id="icon-clear">Remove</button></div></div>
+            <div class="grow"><span class="lbl">Screenshots</span><div class="shots" id="shots"></div>
+              <label class="btn file-btn">Add screenshots<input type="file" accept="image/*" id="shot-file" multiple hidden></label>
+              <small>Up to 12. Large images are shrunk automatically. Drag to reorder.</small></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Details page</h2>
+          <label>Features<textarea name="features" rows="5" placeholder="One feature per line"></textarea></label>
+          <label>System requirements<textarea name="requirements" rows="3" placeholder="One per line"></textarea></label>
+          <label>Installation notes<textarea name="install" rows="4" placeholder="Shown on the Installation tab"></textarea></label>
+          <label>Website<input name="site" placeholder="https://strikeone.pages.dev" maxlength="600"><small>Optional, for apps with their own site.</small></label>
+        </div>
+
+        <div class="card">
+          <h2>Showing on the site</h2>
+          <label class="check"><input type="checkbox" name="published" checked>Visible on the website</label>
+          <label class="check"><input type="checkbox" name="featured">Feature on the home page</label>
+          <div class="row2">
+            <label>Price<input name="price" value="Free" maxlength="20"></label>
+            <label>Downloads from the old site<input name="base_downloads" type="number" min="0" value="0"><small>Added to the download count shown on the site.</small></label>
+          </div>
+        </div>
+
+        <div class="form-bar">
+          <p class="form-err" role="alert"></p>
+          <button class="btn danger" type="button" id="delete-app" hidden>Delete app</button>
+          <button class="btn primary" type="submit" id="save-app">Save app</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Accounts -->
+    <section data-v="accounts" hidden>
+      <header class="adm-head"><h1>Accounts</h1></header>
+      <div class="card flush"><div class="table-wrap"><table><thead><tr><th>Username</th><th>Role</th><th>Last sign-in</th><th></th></tr></thead><tbody id="users"></tbody></table></div></div>
+      <form class="card narrow" id="user-form">
+        <h2>Add an admin</h2>
+        <p class="muted">Admins can add and edit apps and see stats. Only you can manage accounts and delete apps.</p>
+        <label>Username<input name="username" required minlength="3" maxlength="32" autocomplete="off"></label>
+        <label>Password<input name="password" type="password" required minlength="10" autocomplete="new-password"><small>At least 10 characters. Send it to them privately.</small></label>
+        <p class="form-err" role="alert"></p>
+        <button class="btn primary" type="submit">Add admin</button>
+      </form>
+    </section>
+
+    <!-- My account -->
+    <section data-v="me" hidden>
+      <header class="adm-head"><h1>My account</h1></header>
+      <form class="card narrow" id="pw-form">
+        <h2>Change password</h2>
+        <label>Current password<input name="current" type="password" required autocomplete="current-password"></label>
+        <label>New password<input name="next" type="password" required minlength="10" autocomplete="new-password"></label>
+        <label>Confirm new password<input name="confirm" type="password" required minlength="10" autocomplete="new-password"></label>
+        <p class="form-err" role="alert"></p>
+        <button class="btn primary" type="submit">Change password</button>
+      </form>
+    </section>
   </main>
 </div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<div class="tip" id="tip" hidden></div>
+
 <script src="../assets/js/data.js"></script>
-<script src="../assets/js/app.js"></script>
+<script src="../assets/js/admin.js"></script>
 </body>
 </html>
