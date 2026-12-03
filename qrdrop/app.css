@@ -23,6 +23,7 @@ body {
 a { color: var(--red-hi); }
 a:hover { color: #fff; }
 button, input, select { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 .shell { max-width: 760px; margin: 0 auto; padding: 16px 18px 32px; min-height: 100vh; display: flex; flex-direction: column; }
@@ -138,3 +139,42 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; 
   h1 { font-size: 26px; }
   .hero img { width: 140px; height: 140px; }
 }
+
+/* ---------- header menu + drawer ---------- */
+.top-right { display: flex; align-items: center; gap: 14px; }
+.menu-btn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--carbon); background: var(--panel); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0; }
+.menu-btn span { display: block; width: 20px; height: 2px; border-radius: 2px; background: var(--text); }
+.menu-btn:hover { border-color: var(--red); }
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 40; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(380px, 88vw); z-index: 50; background: var(--panel); border-left: 1px solid var(--carbon); padding: 18px; display: flex; flex-direction: column; gap: 22px; overflow-y: auto; animation: slide 0.2s ease-out; }
+.drawer-head h2 { font-size: 22px; }
+.drawer-about { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--carbon); }
+@keyframes slide { from { transform: translateX(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .drawer { animation: none; } }
+
+/* ---------- one-page home ---------- */
+.home { display: flex; flex-direction: column; gap: 14px; }
+.home .hero { padding: 0; gap: 4px; }
+.home .hero img { width: 110px; height: 110px; }
+.home .hero h1 { font-size: 24px; }
+.home .hero .lead { margin: 2px 0 0; font-size: 14px; }
+.home .big-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.home .big { min-height: 0; padding: 16px; }
+.home .big strong { font-size: 18px; }
+.home .big span { font-size: 13px; }
+.home .card { padding: 16px; }
+.scan-btn { min-height: 56px; font-size: 18px; }
+
+/* ---------- inside the Android app ---------- */
+body.app { scrollbar-width: none; }
+body.app::-webkit-scrollbar, body.app *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+body.app * { scrollbar-width: none; }
+body.app .foot, body.app .by { display: none; }
+body.app .shell { min-height: 100dvh; padding-top: 10px; padding-bottom: 16px; }
+body.app .top { padding-bottom: 14px; }
+@media (max-height: 700px) {
+  .home .hero img { width: 80px; height: 80px; }
+  .home .hero .lead { display: none; }
+  .home { gap: 10px; }
+}
+@media (max-width: 520px) { .by { display: none; } }

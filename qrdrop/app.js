@@ -328,45 +328,75 @@
   // HOME
   // ======================================================================
   function viewHome() {
-    var hist = loadHistory();
     show(
-      '<section class="stack">' +
-        '<div class="hero"><img src="img/logo-circle.png" alt="Transferee logo" width="180" height="180">' +
+      '<section class="home">' +
+        '<div class="hero"><img src="img/logo-circle.png" alt="Transferee logo" width="110" height="110">' +
           "<h1>Send files with a QR code</h1>" +
-          '<p class="lead">PC to phone or phone to PC. Scan, transfer, and the QR code is destroyed when it has been used.</p></div>' +
-        (NATIVE ? '<button class="btn primary block" id="scan" type="button" style="min-height:56px;font-size:18px">' +
+          '<p class="lead">PC to phone or phone to PC. The QR code is destroyed once it\'s used.</p></div>' +
+        (NATIVE ? '<button class="btn primary block scan-btn" id="scan" type="button">' +
           '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 12h8"/></svg>Scan QR code</button>' : "") +
         '<div class="big-actions">' +
-          '<button class="big primary" id="go-send" type="button">' + ICON.up + "<strong>Send files</strong><span>Make a QR code for files on this device</span></button>" +
-          '<button class="big" id="go-recv" type="button">' + ICON.down + "<strong>Receive files</strong><span>Show a QR code so another device can send here</span></button>" +
+          '<button class="big' + (NATIVE ? "" : " primary") + '" id="go-send" type="button">' + ICON.up + "<strong>Send files</strong><span>Make a QR for files here</span></button>" +
+          '<button class="big" id="go-recv" type="button">' + ICON.down + "<strong>Receive files</strong><span>Let another device send here</span></button>" +
         "</div>" +
-        '<form class="card stack" id="join-form">' +
+        '<form class="card stack" id="join-form" style="gap:10px">' +
           '<label class="field" for="join-code">Have a 6-digit code?</label>' +
           '<div class="code-join"><input id="join-code" class="code-input" type="tel" inputmode="numeric" maxlength="6" pattern="\\d{6}" placeholder="000000" autocomplete="off" required>' +
           '<button class="btn primary" type="submit">Connect</button></div>' +
         "</form>" +
-        '<section class="card stack" aria-labelledby="hist-h">' +
-          '<div class="row spread"><h2 id="hist-h">Transfer history</h2>' + (hist.length ? '<button class="link-btn small" id="clear-hist" type="button">Clear</button>' : "") + "</div>" +
-          (hist.length ? '<ul class="history">' + hist.slice(0, 20).map(function (h) {
-            var d = new Date(h.t);
-            return '<li><span class="dir' + (h.dir === "in" ? " in" : "") + '">' + (h.dir === "in" ? ICON.down : ICON.up) + "</span>" +
-              '<div class="what"><div><b>' + (h.dir === "in" ? "Received from " : "Sent to ") + esc(h.peer || "device") + "</b></div>" +
-              '<div class="muted small">' + esc((h.files || []).slice(0, 3).join(", ")) + ((h.files || []).length > 3 ? " +" + (h.files.length - 3) + " more" : "") + " · " + fmtBytes(h.bytes) + "</div></div>" +
-              '<span class="muted small">' + d.toLocaleDateString() + "<br>" + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + "</span></li>";
-          }).join("") + "</ul>" : '<p class="muted small" style="margin:0">No transfers yet. Finished transfers show up here (saved on this device only).</p>') +
-        "</section>" +
       "</section>"
     );
     q("#go-send").onclick = function () { viewSendSetup(); };
-    if (NATIVE) q("#scan").onclick = function () { NATIVE.scanQr(); };
     q("#go-recv").onclick = function () { viewInbox(); };
+    if (NATIVE) q("#scan").onclick = function () {
+      try { NATIVE.scanQr(); } catch (e) { alert("The scanner couldn't start. Please update the Transferee app."); }
+    };
     q("#join-form").onsubmit = function (e) {
       e.preventDefault();
       var c = q("#join-code").value.replace(/\D/g, "");
       if (c.length === 6) location.hash = "#c=" + c;
     };
-    var ch = q("#clear-hist");
-    if (ch) ch.onclick = function () { localStorage.removeItem(HISTORY_KEY); viewHome(); };
+  }
+
+  // ---------- menu drawer (☰) with transfer history ----------
+  var drawer = q("#drawer"), scrim = q("#scrim"), menuBtn = q("#menu-btn"), drawerOpen = false;
+  function renderHistory() {
+    var hist = loadHistory(), box = q("#drawer-history");
+    q("#clear-hist").hidden = !hist.length;
+    box.innerHTML = hist.length ? '<ul class="history">' + hist.slice(0, 50).map(function (h) {
+      var d = new Date(h.t);
+      return '<li><span class="dir' + (h.dir === "in" ? " in" : "") + '">' + (h.dir === "in" ? ICON.down : ICON.up) + "</span>" +
+        '<div class="what"><div><b>' + (h.dir === "in" ? "From " : "To ") + esc(h.peer || "device") + "</b></div>" +
+        '<div class="muted small">' + esc((h.files || []).slice(0, 3).join(", ")) + ((h.files || []).length > 3 ? " +" + (h.files.length - 3) + " more" : "") + " · " + fmtBytes(h.bytes) + "</div>" +
+        '<div class="muted small">' + d.toLocaleDateString() + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + "</div></div></li>";
+    }).join("") + "</ul>" : '<p class="muted small" style="margin:0">No transfers yet. Finished transfers show up here (saved on this device only).</p>';
+  }
+  function openDrawer() {
+    if (drawerOpen) return;
+    drawerOpen = true;
+    renderHistory();
+    drawer.hidden = false; scrim.hidden = false;
+    menuBtn.setAttribute("aria-expanded", "true");
+    history.pushState({ drawer: 1 }, "", location.href); // so the phone's back button closes it
+    q("#drawer-close").focus();
+  }
+  function closeDrawer(fromPop) {
+    if (!drawerOpen) return;
+    drawerOpen = false;
+    drawer.hidden = true; scrim.hidden = true;
+    menuBtn.setAttribute("aria-expanded", "false");
+    menuBtn.focus();
+    if (!fromPop && history.state && history.state.drawer) history.back();
+  }
+  menuBtn.onclick = function () { drawerOpen ? closeDrawer() : openDrawer(); };
+  scrim.onclick = function () { closeDrawer(); };
+  q("#drawer-close").onclick = function () { closeDrawer(); };
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && drawerOpen) closeDrawer(); });
+  window.addEventListener("popstate", function () { if (drawerOpen) closeDrawer(true); });
+  q("#clear-hist").onclick = function () { localStorage.removeItem(HISTORY_KEY); renderHistory(); };
+  if (NATIVE) {
+    document.body.classList.add("app");
+    try { q("#app-version").textContent = "App version " + NATIVE.version(); } catch (e) {}
   }
 
   // ======================================================================

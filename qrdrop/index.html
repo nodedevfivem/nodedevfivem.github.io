@@ -25,10 +25,31 @@
       <img src="img/icon.svg" alt="" width="36" height="36">
       <span>Trans<b>feree</b></span>
     </a>
-    <a class="by" href="../">by NODE Development</a>
+    <div class="top-right">
+      <a class="by" href="../">by NODE Development</a>
+      <button class="menu-btn" id="menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="drawer"><span></span><span></span><span></span></button>
+    </div>
   </header>
 
   <main id="app" aria-live="polite"></main>
+
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="drawer" id="drawer" aria-label="Menu" hidden>
+    <div class="row spread drawer-head">
+      <h2>Menu</h2>
+      <button class="x" id="drawer-close" type="button" aria-label="Close menu">×</button>
+    </div>
+    <section class="stack" aria-labelledby="hist-h" style="gap:10px">
+      <div class="row spread"><h3 id="hist-h">Transfer history</h3><button class="link-btn small" id="clear-hist" type="button">Clear</button></div>
+      <div id="drawer-history"></div>
+    </section>
+    <section class="stack drawer-about" style="gap:6px">
+      <h3>About</h3>
+      <p class="muted small" style="margin:0">Transferee by NODE Development. Files go straight from device to device, encrypted. Nothing is uploaded.</p>
+      <p class="small" style="margin:0"><a href="../privacy.html">Privacy</a> · <a href="../">NODE Development</a></p>
+      <p class="muted small" style="margin:0" id="app-version"></p>
+    </section>
+  </aside>
 
   <footer class="foot">
     <span>Files go straight from device to device, encrypted. Nothing is uploaded.</span>
