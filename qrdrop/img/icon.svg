@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+<defs>
+<linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.5" stop-color="#C9CDD3"/><stop offset="1" stop-color="#8A8F98"/></linearGradient>
+<linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF4A4A"/><stop offset="0.55" stop-color="#E50914"/><stop offset="1" stop-color="#8E0610"/></linearGradient>
+<linearGradient id="f" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#F2F3F5"/><stop offset="0.45" stop-color="#C9CDD3"/><stop offset="0.62" stop-color="#E50914"/><stop offset="1" stop-color="#B0060F"/></linearGradient>
+</defs>
+<rect x="5" y="5" width="190" height="190" rx="44" fill="#0D0E10" stroke="url(#r)" stroke-width="9"/>
+<g transform="translate(22 22) scale(0.78)">
+<rect x="64" y="40" width="76" height="112" rx="20" fill="none" stroke="url(#f)" stroke-width="15"/>
+<path d="M26 132 C 34 92, 96 74, 134 82" fill="none" stroke="url(#r)" stroke-width="17" stroke-linecap="round"/>
+<polygon points="128,60 166,86 124,108" fill="#E50914"/>
+<path d="M174 62 C 186 104, 124 124, 84 124" fill="none" stroke="url(#s)" stroke-width="17" stroke-linecap="round"/>
+<polygon points="92,102 54,126 94,148" fill="#D9DCE1"/>
+</g>
+</svg>

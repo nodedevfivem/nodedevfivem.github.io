@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Transferee | Send files with a QR code</title>
+<meta name="description" content="Send files between your PC and phone by scanning a QR code. Direct, encrypted, no upload. By NODE Development.">
+<meta name="theme-color" content="#0D0E10">
+<meta property="og:title" content="Transferee by NODE Development">
+<meta property="og:description" content="Send files between your PC and phone by scanning a QR code.">
+<meta property="og:image" content="https://nodedevfivem.github.io/qrdrop/img/logo-square.png">
+<link rel="icon" href="img/favicon-32.png" type="image/png">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <a href="./" class="brand" id="home-link" aria-label="Transferee home">
+      <img src="img/icon.svg" alt="" width="36" height="36">
+      <span>Trans<b>feree</b></span>
+    </a>
+    <a class="by" href="../">by NODE Development</a>
+  </header>
+
+  <main id="app" aria-live="polite"></main>
+
+  <footer class="foot">
+    <span>Files go straight from device to device, encrypted. Nothing is uploaded.</span>
+    <a href="../privacy.html">Privacy</a>
+  </footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
