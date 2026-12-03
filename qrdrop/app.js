@@ -26,6 +26,7 @@
     }
   };
 
+  var NATIVE = window.TransfereeAndroid || null; // present inside the Android app
   var $app = document.getElementById("app");
   var cleanup = null;     // teardown for the current view
   var lastShare = null;   // files + settings, for "Share again"
@@ -97,9 +98,11 @@
     }
     function vis() { if (document.visibilityState === "visible") get(); }
     get();
+    if (NATIVE) NATIVE.keepAwake(true);
     document.addEventListener("visibilitychange", vis);
     return function () {
       dead = true;
+      if (NATIVE) NATIVE.keepAwake(false);
       document.removeEventListener("visibilitychange", vis);
       if (lock) lock.release().catch(function () {});
     };
@@ -198,7 +201,10 @@
     var cur = null, received = 0, results = [], pending = [];
     function start(meta) {
       cur = { meta: meta, got: 0, chunks: [], writer: null, chain: Promise.resolve() };
-      if (opts.dir) {
+      if (opts.native && NATIVE) {
+        var nid = NATIVE.openFile(safeName(meta.name), meta.type || "");
+        if (nid > 0) { cur.nid = nid; cur.pend = []; cur.pendBytes = 0; }
+      } else if (opts.dir) {
         var c = cur;
         c.chain = opts.dir.getFileHandle(safeName(meta.name), { create: true })
           .then(function (h) { return h.createWritable(); })
@@ -211,18 +217,34 @@
       var c = cur;
       c.got += buf.byteLength;
       received += buf.byteLength;
-      if (opts.dir && !c.fallback) {
+      if (c.nid) {
+        c.pend.push(buf); c.pendBytes += buf.byteLength;
+        if (c.pendBytes >= READ_BLOCK) flushNative(c);
+      } else if (opts.dir && !c.fallback) {
         c.chain = c.chain.then(function () { return c.writer ? c.writer.write(buf) : (c.chunks.push(buf), null); });
       } else {
         c.chunks.push(buf);
       }
       opts.onProgress(received, c.meta.name);
     }
+    function flushNative(c) {
+      var parts = c.pend; c.pend = []; c.pendBytes = 0;
+      if (!parts.length) return;
+      c.chain = c.chain.then(function () { return toBase64(new Blob(parts)); })
+        .then(function (b64) { if (!NATIVE.write(c.nid, b64)) c.failed = true; });
+    }
     function end() {
       if (!cur) return;
       var c = cur; cur = null;
+      if (c.nid) flushNative(c);
       var job = c.chain.then(function () {
         var r = { name: c.meta.name, size: c.meta.size, got: c.got, ok: c.got === c.meta.size };
+        if (c.nid) {
+          var closed = NATIVE.closeFile(c.nid);
+          r.ok = r.ok && closed && !c.failed;
+          r.savedToFolder = true; r.nativeId = c.nid;
+          return r;
+        }
         if (c.writer) return c.writer.close().then(function () { r.savedToFolder = true; return r; });
         r.blob = new Blob(c.chunks, { type: c.meta.type || "application/octet-stream" });
         c.chunks = null;
@@ -239,9 +261,19 @@
       finish: function () { return Promise.all(pending).then(function () { return results; }); },
       abort: function () {
         if (cur && cur.writer) cur.writer.abort().catch(function () {});
+        if (cur && cur.nid) NATIVE.abortFile(cur.nid);
         cur = null;
       }
     };
+  }
+
+  function toBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { var u = fr.result; resolve(u.slice(u.indexOf(",") + 1)); };
+      fr.onerror = reject;
+      fr.readAsDataURL(blob);
+    });
   }
 
   // hook a PeerJS connection: JSON text = control message, binary = file data
@@ -262,7 +294,8 @@
   // render a list of received results with Save buttons; auto-start downloads
   function resultsHtml(results) {
     return '<ul class="files">' + results.map(function (r, i) {
-      var right = r.savedToFolder ? '<span class="badge ok">' + ICON.check + "Saved</span>"
+      var right = r.nativeId && r.ok ? '<button class="btn" type="button" data-open="' + r.nativeId + '">Open</button>'
+        : r.savedToFolder ? '<span class="badge ok">' + ICON.check + "Saved</span>"
         : r.ok ? '<a class="btn" data-save="' + i + '" href="#">Save</a>'
         : '<span class="badge red">Incomplete</span>';
       return '<li><span class="name">' + esc(r.name) + '</span><span class="size">' + fmtBytes(r.size) + "</span>" + right + "</li>";
@@ -270,6 +303,9 @@
   }
   function bindSaves(root, results, autoStart) {
     var urls = [];
+    Array.prototype.forEach.call(root.querySelectorAll("[data-open]"), function (b) {
+      b.onclick = function () { NATIVE.openSaved(+b.dataset.open); };
+    });
     results.forEach(function (r, i) {
       if (!r.blob) return;
       var a = q('[data-save="' + i + '"]', root);
@@ -298,6 +334,8 @@
         '<div class="hero"><img src="img/logo-circle.png" alt="Transferee logo" width="180" height="180">' +
           "<h1>Send files with a QR code</h1>" +
           '<p class="lead">PC to phone or phone to PC. Scan, transfer, and the QR code is destroyed when it has been used.</p></div>' +
+        (NATIVE ? '<button class="btn primary block" id="scan" type="button" style="min-height:56px;font-size:18px">' +
+          '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 12h8"/></svg>Scan QR code</button>' : "") +
         '<div class="big-actions">' +
           '<button class="big primary" id="go-send" type="button">' + ICON.up + "<strong>Send files</strong><span>Make a QR code for files on this device</span></button>" +
           '<button class="big" id="go-recv" type="button">' + ICON.down + "<strong>Receive files</strong><span>Show a QR code so another device can send here</span></button>" +
@@ -320,6 +358,7 @@
       "</section>"
     );
     q("#go-send").onclick = function () { viewSendSetup(); };
+    if (NATIVE) q("#scan").onclick = function () { NATIVE.scanQr(); };
     q("#go-recv").onclick = function () { viewInbox(); };
     q("#join-form").onsubmit = function (e) {
       e.preventDefault();
@@ -343,7 +382,7 @@
         '<div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose files to send">' +
           "<strong>Tap to choose files</strong><div class=\"muted small\">or drag them here</div></div>" +
         '<div class="row"><button class="btn" id="add-files" type="button">Add files</button>' +
-          '<button class="btn" id="add-folder" type="button">Add folder</button>' +
+          (NATIVE ? "" : '<button class="btn" id="add-folder" type="button">Add folder</button>') +
           '<input type="file" id="in-files" multiple hidden><input type="file" id="in-folder" webkitdirectory multiple hidden></div>' +
         '<div id="file-list"></div>' +
         '<div class="card stack">' +
@@ -387,7 +426,7 @@
     }
     q("#add-files").onclick = drop.onclick = function () { inFiles.click(); };
     drop.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inFiles.click(); } };
-    q("#add-folder").onclick = function () { inFolder.click(); };
+    if (q("#add-folder")) q("#add-folder").onclick = function () { inFolder.click(); };
     inFiles.onchange = function () { add(inFiles.files); inFiles.value = ""; };
     inFolder.onchange = function () { add(inFolder.files); inFolder.value = ""; };
     drop.ondragover = function (e) { e.preventDefault(); drop.classList.add("over"); };
@@ -462,7 +501,7 @@
             '<div class="qr" id="qr">' + qrSvg(link()) + "</div>" +
             '<div class="code-big" aria-label="Code ' + s.code.split("").join(" ") + '">' + s.code + "</div>" +
             '<div class="row" style="justify-content:center"><button class="btn" id="copy" type="button">Copy link</button>' +
-              (navigator.share ? '<button class="btn" id="share" type="button">Share link</button>' : "") + "</div>" +
+              (navigator.share || NATIVE ? '<button class="btn" id="share" type="button">Share link</button>' : "") + "</div>" +
             '<div class="stats">' +
               '<div class="stat"><b id="st-used">0/' + s.limit + "</b><span>used</span></div>" +
               '<div class="stat"><b id="st-left">' + s.limit + "</b><span>left</span></div>" +
@@ -477,10 +516,15 @@
         "</section>";
       q("#copy").onclick = function () {
         var b = this;
-        navigator.clipboard.writeText(link()).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy link"; }, 1500); });
+        function ok() { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy link"; }, 1500); }
+        if (NATIVE) { NATIVE.copy(link()); ok(); }
+        else navigator.clipboard.writeText(link()).then(ok);
       };
       var sh = q("#share");
-      if (sh) sh.onclick = function () { navigator.share({ title: "Transferee", text: "Get my files with code " + s.code, url: link() }).catch(function () {}); };
+      if (sh) sh.onclick = function () {
+        if (NATIVE) NATIVE.share("Get my files on Transferee with code " + s.code + ": " + link());
+        else navigator.share({ title: "Transferee", text: "Get my files with code " + s.code, url: link() }).catch(function () {});
+      };
       q("#stop").onclick = function () { kill("stopped"); };
     }
 
@@ -714,7 +758,7 @@
           s.reserved++; p.reserved = true; p.state = "recv";
           var lastPaint = 0;
           p.rx = makeReceiver({
-            dir: s.dir,
+            dir: s.dir, native: !!NATIVE,
             onProgress: function (got, name) {
               p.got = got; p.current = name;
               var now = Date.now(); if (now - lastPaint > 250) { lastPaint = now; card(); }
@@ -882,7 +926,7 @@
       $app.innerHTML = progressHtml("Receiving", rxInfo.total);
       var lastPaint = 0;
       rx = makeReceiver({
-        dir: dir,
+        dir: dir, native: !!NATIVE,
         onProgress: function (got, name) {
           var now = Date.now(); if (now - lastPaint < 200) return; lastPaint = now;
           paintProgress(got, rxInfo.total, rxInfo.start, name);
@@ -898,7 +942,7 @@
         if (allOk) addHistory({ dir: "in", peer: manifest.from || "device", files: results.map(function (r) { return r.name; }), bytes: rxInfo.total });
         $app.innerHTML = '<section class="stack" id="done">' +
           '<div class="row spread"><h1>' + (allOk ? "Files received" : "Some files are incomplete") + "</h1>" + (allOk ? '<span class="badge ok">' + ICON.check + "Done</span>" : "") + "</div>" +
-          '<p class="lead">' + (results.some(function (r) { return r.blob; }) ? "Your downloads should start on their own. Tap Save if one doesn't." : "Everything was saved into the folder you picked.") + "</p>" +
+          '<p class="lead">' + (results.some(function (r) { return r.blob; }) ? "Your downloads should start on their own. Tap Save if one doesn't." : NATIVE ? "Saved to Download/Transferee on this phone." : "Everything was saved into the folder you picked.") + "</p>" +
           resultsHtml(results) +
           '<button class="btn block" id="home" type="button">Done</button></section>';
         frees.push(bindSaves(q("#done"), results, true));

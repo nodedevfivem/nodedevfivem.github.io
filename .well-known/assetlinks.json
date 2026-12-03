@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.nodedev.transferee",
+    "sha256_cert_fingerprints": ["CF:F8:B2:B5:3F:DE:AA:A4:22:F7:60:F2:72:CA:2D:50:BE:E8:9D:F9:F8:37:05:C2:5B:BC:37:22:15:14:30:47"]
+  }
+}]
