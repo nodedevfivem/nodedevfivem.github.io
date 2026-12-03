@@ -3,6 +3,6 @@
   "target": {
     "namespace": "android_app",
     "package_name": "com.nodedev.transferee",
-    "sha256_cert_fingerprints": ["CF:F8:B2:B5:3F:DE:AA:A4:22:F7:60:F2:72:CA:2D:50:BE:E8:9D:F9:F8:37:05:C2:5B:BC:37:22:15:14:30:47"]
+    "sha256_cert_fingerprints": ["19:64:A2:E2:4B:E3:D4:23:10:7D:1C:E9:CE:4E:55:2F:0D:6E:AA:52:85:BE:F1:28:A9:70:27:9B:6F:E2:F5:09"]
   }
 }]
