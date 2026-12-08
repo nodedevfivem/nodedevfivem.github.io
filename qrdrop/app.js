@@ -13,7 +13,12 @@
   var CHUNK = 64 * 1024;             // send 64 KB messages (safe in every browser)
   var HIGH_WATER = 4 * 1024 * 1024;  // pause sending when 4 MB is waiting
   var BIG_FILE = 500 * 1024 * 1024;  // suggest "save to folder" above this
-  var JOIN_TIMEOUT = 20000;
+  var JOIN_TIMEOUT = 35000;          // relayed connections can take a little longer
+  var WINDOW = 64 * 1024 * 1024;     // max bytes in flight before the receiver confirms it saved them
+  var ACK_EVERY = 8 * 1024 * 1024;   // receiver confirms every 8 MB written
+  var BLOB_LIMIT = 1.5 * 1024 * 1024 * 1024; // above this, files must stream to disk (folder or app)
+  // Relay (TURN) credentials come from our Cloudflare Worker; without it we fall back to direct only.
+  var ICE_URL = "https://transferee-turn.nodedevelopmentfivem.workers.dev/ice";
   var HISTORY_KEY = "transferee-history";
   var PEER_OPTS = {
     debug: 1,
@@ -133,20 +138,59 @@
     viewHome();
   });
 
+  // ---------- connection settings: STUN + Cloudflare TURN relay ----------
+  var icePromise = null;
+  function getPeerOpts() {
+    if (!icePromise) {
+      icePromise = new Promise(function (resolve) {
+        var done = false;
+        function fin(extra) {
+          if (done) return; done = true;
+          var servers = PEER_OPTS.config.iceServers.slice();
+          if (extra && extra.length) servers = servers.concat(extra);
+          resolve({ debug: 1, config: { iceServers: servers } });
+        }
+        setTimeout(function () { fin(null); }, 5000);
+        try {
+          var cached = JSON.parse(sessionStorage.getItem("tf-ice") || "null");
+          if (cached && cached.exp > Date.now()) { fin(cached.servers); return; }
+        } catch (e) {}
+        fetch(ICE_URL, { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+          var list = j && j.iceServers ? (Array.isArray(j.iceServers) ? j.iceServers : [j.iceServers]) : null;
+          if (list && list.length) {
+            // port 53 relays are often blocked in browsers; drop them
+            list = list.map(function (x) {
+              var urls = [].concat(x.urls || []).filter(function (u) { return !/:53(\?|$)/.test(u); });
+              return { urls: urls, username: x.username, credential: x.credential };
+            }).filter(function (x) { return x.urls.length; });
+            try { sessionStorage.setItem("tf-ice", JSON.stringify({ servers: list, exp: Date.now() + 6 * 3600 * 1000 })); } catch (e) {}
+            fin(list);
+          } else fin(null);
+        }).catch(function () { fin(null); });
+      });
+    }
+    return icePromise;
+  }
+  function hasRelay(opts) {
+    return opts.config.iceServers.some(function (x) { return [].concat(x.urls).some(function (u) { return /^turns?:/.test(u); }); });
+  }
+
   // ---------- host a peer with a fresh 6-digit code ----------
   function hostPeer(tries) {
     tries = tries || 0;
-    return new Promise(function (resolve, reject) {
-      var code = code6();
-      var peer = new Peer(PREFIX + code, PEER_OPTS);
-      var settled = false;
-      peer.on("open", function () { settled = true; resolve({ peer: peer, code: code }); });
-      peer.on("error", function (err) {
-        if (settled) return;
-        settled = true;
-        peer.destroy();
-        if (err.type === "unavailable-id" && tries < 5) hostPeer(tries + 1).then(resolve, reject);
-        else reject(err);
+    return getPeerOpts().then(function (opts) {
+      return new Promise(function (resolve, reject) {
+        var code = code6();
+        var peer = new Peer(PREFIX + code, opts);
+        var settled = false;
+        peer.on("open", function () { settled = true; resolve({ peer: peer, code: code }); });
+        peer.on("error", function (err) {
+          if (settled) return;
+          settled = true;
+          peer.destroy();
+          if (err.type === "unavailable-id" && tries < 5) hostPeer(tries + 1).then(resolve, reject);
+          else reject(err);
+        });
       });
     });
   }
@@ -169,7 +213,10 @@
     });
   }
   // files: array of File, idx: which ones, onProgress(sentBytes, currentName)
-  async function sendFiles(conn, files, idx, onProgress) {
+  // flow: optional {acked: bytes} updated by the receiver's "ack" messages. When present,
+  // we never run more than WINDOW bytes ahead of what the receiver has saved, so a slow disk
+  // or slow relay never piles gigabytes up in memory.
+  async function sendFiles(conn, files, idx, onProgress, flow) {
     var dc = conn.dataChannel;
     dc.bufferedAmountLowThreshold = HIGH_WATER / 4;
     var sent = 0;
@@ -179,6 +226,10 @@
       sendCtl(conn, { t: "file", i: idx[k], name: name, size: f.size, type: f.type || "" });
       var off = 0;
       while (off < f.size) {
+        while (flow && sent - flow.acked > WINDOW) {
+          if (dc.readyState !== "open") throw new Error("closed");
+          await new Promise(function (r) { setTimeout(r, 40); });
+        }
         var block = await f.slice(off, off + READ_BLOCK).arrayBuffer();
         for (var p = 0; p < block.byteLength; p += CHUNK) {
           if (dc.readyState !== "open") throw new Error("closed");
@@ -196,20 +247,27 @@
   }
 
   // ---------- receiving files over a connection ----------
-  // opts.dir: optional FileSystemDirectoryHandle to write straight to disk
+  // opts.dir: FileSystemDirectoryHandle to stream straight to disk (Chrome/Edge on PC)
+  // opts.native: save through the Android app into Download/Transferee
+  // opts.onAck(bytes): called as data is safely written, for sender flow control
   function makeReceiver(opts) {
-    var cur = null, received = 0, results = [], pending = [];
+    var cur = null, received = 0, saved = 0, lastAck = 0, results = [], pending = [];
+    function persisted(n) {
+      saved += n;
+      if (opts.onAck && saved - lastAck >= ACK_EVERY) { lastAck = saved; opts.onAck(saved); }
+    }
     function start(meta) {
-      cur = { meta: meta, got: 0, chunks: [], writer: null, chain: Promise.resolve() };
+      cur = { meta: meta, got: 0, chunks: [], pend: [], pendBytes: 0, writer: null, chain: Promise.resolve() };
       if (opts.native && NATIVE) {
         var nid = NATIVE.openFile(safeName(meta.name), meta.type || "");
-        if (nid > 0) { cur.nid = nid; cur.pend = []; cur.pendBytes = 0; }
+        if (nid > 0) cur.nid = nid;
       } else if (opts.dir) {
         var c = cur;
+        c.disk = true;
         c.chain = opts.dir.getFileHandle(safeName(meta.name), { create: true })
           .then(function (h) { return h.createWritable(); })
           .then(function (w) { c.writer = w; })
-          .catch(function () { c.writer = null; c.fallback = true; });
+          .catch(function () { c.failed = true; });
       }
     }
     function data(buf) {
@@ -217,35 +275,47 @@
       var c = cur;
       c.got += buf.byteLength;
       received += buf.byteLength;
-      if (c.nid) {
+      if (c.nid || c.disk) {
         c.pend.push(buf); c.pendBytes += buf.byteLength;
-        if (c.pendBytes >= READ_BLOCK) flushNative(c);
-      } else if (opts.dir && !c.fallback) {
-        c.chain = c.chain.then(function () { return c.writer ? c.writer.write(buf) : (c.chunks.push(buf), null); });
+        if (c.pendBytes >= READ_BLOCK) flush(c);
       } else {
         c.chunks.push(buf);
+        persisted(buf.byteLength);
       }
       opts.onProgress(received, c.meta.name);
     }
-    function flushNative(c) {
-      var parts = c.pend; c.pend = []; c.pendBytes = 0;
+    // write in 1 MB pieces (far faster than thousands of tiny writes)
+    function flush(c) {
+      var parts = c.pend, n = c.pendBytes;
+      c.pend = []; c.pendBytes = 0;
       if (!parts.length) return;
-      c.chain = c.chain.then(function () { return toBase64(new Blob(parts)); })
-        .then(function (b64) { if (!NATIVE.write(c.nid, b64)) c.failed = true; });
+      var blob = new Blob(parts);
+      if (c.nid) {
+        c.chain = c.chain.then(function () { return toBase64(blob); })
+          .then(function (b64) { if (!NATIVE.write(c.nid, b64)) c.failed = true; persisted(n); });
+      } else {
+        c.chain = c.chain.then(function () {
+          if (!c.writer || c.failed) { c.failed = true; return; }
+          return c.writer.write(blob);
+        }).then(function () { persisted(n); }, function () { c.failed = true; persisted(n); });
+      }
     }
     function end() {
       if (!cur) return;
       var c = cur; cur = null;
-      if (c.nid) flushNative(c);
+      flush(c);
       var job = c.chain.then(function () {
-        var r = { name: c.meta.name, size: c.meta.size, got: c.got, ok: c.got === c.meta.size };
+        var r = { name: c.meta.name, size: c.meta.size, got: c.got, ok: c.got === c.meta.size && !c.failed };
         if (c.nid) {
           var closed = NATIVE.closeFile(c.nid);
-          r.ok = r.ok && closed && !c.failed;
+          r.ok = r.ok && closed;
           r.savedToFolder = true; r.nativeId = c.nid;
           return r;
         }
-        if (c.writer) return c.writer.close().then(function () { r.savedToFolder = true; return r; });
+        if (c.disk) {
+          if (!c.writer) { r.ok = false; return r; }
+          return c.writer.close().then(function () { r.savedToFolder = true; return r; }, function () { r.ok = false; return r; });
+        }
         r.blob = new Blob(c.chunks, { type: c.meta.type || "application/octet-stream" });
         c.chunks = null;
         return r;
@@ -617,12 +687,15 @@
           s.reserved++; p.reserved = true; p.idx = idx;
           p.total = idx.reduce(function (a, i) { return a + s.files[i].size; }, 0);
           p.state = "sending"; peerCard(p);
+          p.flow = msg.ack ? { acked: 0 } : null;
           var lastPaint = 0;
           sendFiles(conn, s.files, idx, function (sent, name) {
             p.sent = sent; p.current = name;
             var now = Date.now();
             if (now - lastPaint > 250) { lastPaint = now; peerCard(p); }
-          }).catch(function () { /* handled by close */ });
+          }, p.flow).catch(function () { /* handled by close */ });
+        } else if (msg.t === "ack" && p.flow) {
+          p.flow.acked = +msg.b || 0;
         } else if (msg.t === "ok" && p.reserved) {
           p.reserved = false; s.reserved--; s.used++;
           p.state = "ok"; p.sent = p.total; peerCard(p); updateStats();
@@ -770,7 +843,7 @@
         if (!p.card) { p.card = el('<div class="peer"></div>'); box.appendChild(p.card); }
         var pct = p.total ? Math.min(100, Math.round(p.got / p.total * 100)) : 0;
         p.card.innerHTML = '<div class="row spread"><b>' + esc(p.name) + '</b><span class="muted small">' +
-          esc({ hello: "Choosing files…", recv: "Receiving " + pct + "%", ok: "Done", failed: "Connection lost", denied: "Turned away" }[p.state] || "") + "</span></div>" +
+          esc({ needdir: "Big transfer: pick where to save it", hello: "Choosing files…", recv: "Receiving " + pct + "%", ok: "Done", failed: "Connection lost", denied: "Turned away" }[p.state] || "") + "</span></div>" +
           (p.state === "recv" ? '<div class="bar"><i style="width:' + pct + '%"></i></div><div class="muted small">' + esc(p.current || "") + "</div>" : "") +
           (p.resultsHtml || "");
       }
@@ -785,17 +858,41 @@
           var files = (msg.files || []).slice(0, 5000);
           p.total = files.reduce(function (a, f) { return a + (+f.size || 0); }, 0);
           p.names = files.map(function (f) { return String(f.name); });
-          s.reserved++; p.reserved = true; p.state = "recv";
-          var lastPaint = 0;
-          p.rx = makeReceiver({
-            dir: s.dir, native: !!NATIVE,
-            onProgress: function (got, name) {
-              p.got = got; p.current = name;
-              var now = Date.now(); if (now - lastPaint > 250) { lastPaint = now; card(); }
+          s.reserved++; p.reserved = true;
+          var accept = function () {
+            p.state = "recv";
+            var lastPaint = 0;
+            p.rx = makeReceiver({
+              dir: s.dir, native: !!NATIVE,
+              onAck: function (b) { sendCtl(conn, { t: "ack", b: b }); },
+              onProgress: function (got, name) {
+                p.got = got; p.current = name;
+                var now = Date.now(); if (now - lastPaint > 250) { lastPaint = now; card(); }
+              }
+            });
+            card();
+            sendCtl(conn, { t: "get", ack: true, idx: files.map(function (f, i) { return i; }) });
+          };
+          if (p.total > BLOB_LIMIT && !NATIVE && !s.dir) {
+            if (!canPickFolder()) {
+              s.reserved--; p.reserved = false; p.state = "denied"; card();
+              sendCtl(conn, { t: "denied", reason: "toobig" });
+              return;
             }
-          });
-          card();
-          sendCtl(conn, { t: "get", idx: files.map(function (f, i) { return i; }) });
+            // big transfer: ask this PC's user where to save it (needs a click)
+            p.state = "needdir"; card();
+            var btn = el('<button class="btn primary" type="button">Choose a folder to save ' + esc(fmtBytes(p.total)) + "</button>");
+            p.card.appendChild(btn);
+            btn.onclick = function () {
+              window.showDirectoryPicker({ mode: "readwrite" }).then(function (h) {
+                s.dir = h;
+                var l = q("#dir-l"); if (l) l.textContent = "Saving into folder: " + h.name;
+                btn.remove(); accept();
+              }).catch(function () {});
+            };
+            return;
+          }
+          accept();
         } else if (p.rx && (msg.t === "file" || msg.t === "eof")) {
           p.rx.onMessage(msg);
         } else if (msg.t === "done" && p.rx) {
@@ -847,16 +944,20 @@
       '<h1>Connecting…</h1><p class="muted">Code ' + esc(code) + "</p></section>");
     if (typeof Peer === "undefined") { fail("Couldn't load the connection library. Check your internet and refresh."); return; }
 
-    var peer = new Peer(undefined, PEER_OPTS);
+    var peer = null, relay = false;
     var conn = null, opened = false, finished = false, rx = null, releaseWake = function () {};
-    var timeout = setTimeout(function () {
-      if (!opened) fail("Couldn't connect to the other device. Make sure its page is still open. Being on the same Wi-Fi works best, since some mobile networks block direct connections.");
-    }, JOIN_TIMEOUT);
+    var noConnText = function () {
+      return relay
+        ? "Couldn't connect to the other device. Make sure its Transferee page is still open, then try again."
+        : "Couldn't connect to the other device directly, and the relay server isn't available right now. Being on the same Wi-Fi works best.";
+    };
+    var timeout = setTimeout(function () { if (!opened) fail(noConnText()); }, JOIN_TIMEOUT);
     var frees = [];
     cleanup = function () {
+      finished = true;
       clearTimeout(timeout); releaseWake();
       if (rx) rx.abort();
-      try { peer.destroy(); } catch (e) {}
+      try { if (peer) peer.destroy(); } catch (e) {}
       frees.forEach(function (f) { f(); });
     };
 
@@ -867,28 +968,42 @@
         '<div class="row"><button class="btn primary" id="retry" type="button">Try again</button><button class="btn" id="home" type="button">Home</button></div></section>';
       q("#retry").onclick = function () { viewJoin(code); };
       q("#home").onclick = function () { history.pushState(null, "", BASE); viewHome(); };
-      try { peer.destroy(); } catch (e) {}
+      try { if (peer) peer.destroy(); } catch (e) {}
     }
     function deniedText(r) {
       return {
         full: "This QR code has already been used the maximum number of times.",
         expired: "This QR code has expired or was stopped by the sender.",
-        pin: "Too many wrong PINs."
+        pin: "Too many wrong PINs.",
+        toobig: "That's too big for this browser to receive. Open Transferee in Chrome or Edge on the PC, or use the Android app."
       }[r] || "The other device turned the connection down.";
     }
 
-    peer.on("error", function (err) { if (!finished) fail(peerErrorText(err)); });
-    peer.on("open", function () {
+    getPeerOpts().then(function (opts) {
+      if (finished) return;
+      relay = hasRelay(opts);
+      peer = new Peer(undefined, opts);
+      peer.on("error", function (err) { if (!finished) fail(peerErrorText(err)); });
+      peer.on("open", startConn);
+    });
+    function startConn() {
       conn = peer.connect(PREFIX + code, { reliable: true, serialization: "raw" });
       wire(conn, onCtl, function (buf) { if (rx) rx.onData(buf); });
+      // give up quickly if every route (direct and relay) has failed
+      var watchIce = setInterval(function () {
+        var pc = conn && conn.peerConnection;
+        if (!pc) return;
+        if (pc.iceConnectionState === "failed" && !opened) { clearInterval(watchIce); fail(noConnText()); }
+        if (opened || finished) clearInterval(watchIce);
+      }, 500);
       conn.on("open", function () {
         opened = true; clearTimeout(timeout);
-        sendCtl(conn, { t: "hello", name: deviceName(), v: 1 });
+        sendCtl(conn, { t: "hello", name: deviceName(), v: 2 });
       });
       conn.on("close", function () {
         if (!finished) fail("The connection closed before the transfer finished.");
       });
-    });
+    }
 
     var manifest = null;
     function onCtl(msg) {
@@ -899,7 +1014,8 @@
       else if (msg.t === "inbox") pushFiles(msg.to);
       else if (rx && (msg.t === "file" || msg.t === "eof")) rx.onMessage(msg);
       else if (msg.t === "done" && rx) finishReceive();
-      else if (msg.t === "get" && pushState) startPush(msg.idx);
+      else if (msg.t === "get" && pushState) { pushState.flow = msg.ack ? { acked: 0 } : null; startPush(msg.idx); }
+      else if (msg.t === "ack" && pushState && pushState.flow) pushState.flow.acked = +msg.b || 0;
       else if ((msg.t === "ok" || msg.t === "bad") && pushState) pushDone(msg.t === "ok");
       else if (msg.t === "bye") { /* host confirmed */ }
     }
@@ -931,11 +1047,22 @@
                 '<label class="name" for="f' + f.i + '">' + esc(f.name) + '</label><span class="size">' + fmtBytes(f.size) + "</span></li>";
             }).join("") + "</ul></div>" +
           (canPickFolder() ? '<label class="toggle small"><input type="checkbox" id="to-dir"' + (total > BIG_FILE ? " checked" : "") + "> Save straight to a folder (best for big files)</label>" : "") +
+          '<p class="notice small" id="big-note" hidden></p>' +
           '<button class="btn primary block" id="get" type="button">Download</button>' +
         "</section>";
       var picks = document.querySelectorAll(".pick");
       function sel() { return Array.prototype.filter.call(picks, function (c) { return c.checked; }).map(function (c) { return +c.dataset.i; }); }
-      function upd() { var n = sel().length; q("#get").disabled = !n; q("#get").textContent = n ? "Download " + n + " file" + (n > 1 ? "s" : "") : "Pick at least one file"; }
+      function upd() {
+        var chosen = sel(), n = chosen.length;
+        var bytes = m.files.filter(function (f) { return chosen.indexOf(f.i) >= 0; }).reduce(function (a, f) { return a + f.size; }, 0);
+        var big = bytes > BLOB_LIMIT && !NATIVE, td = q("#to-dir"), note = q("#big-note"), blocked = false;
+        if (td) { if (big) td.checked = true; td.disabled = big; }
+        if (big && td) { note.textContent = fmtBytes(bytes) + " is big, so it will be saved straight into a folder you pick."; note.hidden = false; }
+        else if (big) { note.textContent = fmtBytes(bytes) + " is too big for this browser to hold. Open this page in Chrome or Edge on a PC, or use the Transferee Android app."; note.hidden = false; blocked = true; }
+        else note.hidden = true;
+        q("#get").disabled = !n || blocked;
+        q("#get").textContent = n ? "Download " + n + " file" + (n > 1 ? "s" : "") + " (" + fmtBytes(bytes) + ")" : "Pick at least one file";
+      }
       q("#all").onchange = function () { var v = this.checked; Array.prototype.forEach.call(picks, function (c) { c.checked = v; }); upd(); };
       Array.prototype.forEach.call(picks, function (c) { c.onchange = upd; });
       upd();
@@ -957,12 +1084,13 @@
       var lastPaint = 0;
       rx = makeReceiver({
         dir: dir, native: !!NATIVE,
+        onAck: function (b) { sendCtl(conn, { t: "ack", b: b }); },
         onProgress: function (got, name) {
           var now = Date.now(); if (now - lastPaint < 200) return; lastPaint = now;
           paintProgress(got, rxInfo.total, rxInfo.start, name);
         }
       });
-      sendCtl(conn, { t: "get", idx: idx });
+      sendCtl(conn, { t: "get", ack: true, idx: idx });
     }
     function finishReceive() {
       rx.finish().then(function (results) {
@@ -1024,7 +1152,7 @@
       sendFiles(conn, files, idx, function (sent, name) {
         var now = Date.now(); if (now - lastPaint < 200) return; lastPaint = now;
         paintProgress(sent, total, start, name);
-      }).then(function () {
+      }, pushState.flow).then(function () {
         paintProgress(total, total, start, "Waiting for the other device to confirm…");
       }).catch(function () { /* close handler shows the error */ });
     }
