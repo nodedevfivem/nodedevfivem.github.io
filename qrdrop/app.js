@@ -129,7 +129,9 @@
   }
   function route() {
     var m = location.hash.match(/^#c=(\d{6})$/);
-    if (m) viewJoin(m[1]); else viewHome();
+    if (m) viewJoin(m[1]);
+    else if (location.hash === "#check") viewCheck();
+    else viewHome();
   }
   window.addEventListener("hashchange", route);
   q("#home-link").addEventListener("click", function (e) {
@@ -1167,6 +1169,46 @@
       q("#home").onclick = function () { history.pushState(null, "", BASE); viewHome(); };
       setTimeout(function () { try { conn.close(); } catch (e) {} }, 1500);
     }
+  }
+
+  // ======================================================================
+  // NETWORK CHECK (#check): shows whether this device can make direct / relayed connections
+  // ======================================================================
+  function viewCheck() {
+    show('<section class="stack"><h1>Network check</h1><p class="lead">Testing this device\'s connection…</p>' +
+      '<div class="row" style="justify-content:center"><div class="spinner" role="status" aria-label="Testing"></div></div></section>');
+    getPeerOpts().then(function (opts) {
+      var servers = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun1.l.google.com:19302" }];
+      var turn = opts.config.iceServers.filter(function (x) { return [].concat(x.urls).some(function (u) { return /^turns?:/.test(u); }); });
+      var pc = new RTCPeerConnection({ iceServers: servers.concat(turn) });
+      var cands = [];
+      pc.createDataChannel("check");
+      pc.onicecandidate = function (e) { if (e.candidate && e.candidate.candidate) cands.push(e.candidate.candidate); };
+      pc.createOffer().then(function (o) { return pc.setLocalDescription(o); });
+      setTimeout(function () {
+        pc.close();
+        var parse = function (c) { var p = c.split(" "); return { proto: p[2], ip: p[4], port: p[5], type: p[7] }; };
+        var list = cands.map(parse);
+        var srflx = list.filter(function (c) { return c.type === "srflx"; });
+        var relay = list.filter(function (c) { return c.type === "relay"; });
+        var udpOk = srflx.length > 0;
+        var ports = {}; srflx.forEach(function (c) { ports[c.port] = 1; });
+        var strict = Object.keys(ports).length > 1;
+        var row = function (ok, label, detail) {
+          return '<li><span class="badge ' + (ok ? "ok" : "red") + '">' + (ok ? "OK" : "No") + '</span><div class="what"><div><b>' + label + '</b></div><div class="muted small">' + detail + "</div></div></li>";
+        };
+        $app.innerHTML = '<section class="stack"><h1>Network check</h1>' +
+          '<ul class="history">' +
+          row(udpOk, "Direct connections (UDP)", udpOk ? "Public address " + esc(srflx[0].ip) : "This network blocks the UDP traffic that direct transfers need.") +
+          row(udpOk && !strict, "Router type", !udpOk ? "Couldn't test" : strict ? "Strict router: direct transfers often fail from here" : "Normal router: direct transfers should work") +
+          row(relay.length > 0, "Relay server", relay.length ? "Available (" + esc(relay.map(function (c) { return c.proto; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(", ")) + ")" : turn.length ? "Relay is set up but this network can't reach it" : "Not set up yet") +
+          "</ul>" +
+          '<p class="muted small">Device: ' + esc(deviceName()) + " · " + cands.length + " routes found</p>" +
+          '<div class="row"><button class="btn primary" id="again" type="button">Run again</button><button class="btn" id="home" type="button">Home</button></div></section>';
+        q("#again").onclick = viewCheck;
+        q("#home").onclick = function () { history.pushState(null, "", BASE); viewHome(); };
+      }, 6000);
+    });
   }
 
   // ---------- shared progress UI ----------
