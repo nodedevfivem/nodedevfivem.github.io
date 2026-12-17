@@ -11,3 +11,6 @@ The main site for NODE Development, hosted on GitHub Pages at https://nodedevfiv
 ## Admin panel
 Go to `/admin/` and sign in. You can also type `nodeadmin` anywhere on the site,
 or triple-click the footer logo.
+
+## Map Creator
+`/mapcreator/` is the FiveM house and interior builder. It uses the same sign-in as `/admin/`.

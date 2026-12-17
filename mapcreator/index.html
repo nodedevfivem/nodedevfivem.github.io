@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NODE Map Creator</title>
+<meta name="description" content="Build houses and interiors for FiveM in your browser.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#08071a">
+<link rel="icon" href="../assets/img/favicon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body class="locked">
+<section id="gate" aria-label="Sign in">
+  <div class="gate-card">
+    <img src="../assets/img/node-mark.png" alt="NODE Development" width="64" height="64">
+    <h1>Map Creator</h1>
+    <p id="gate-wait" role="status">Opening the editor</p>
+    <form id="gate-form" hidden>
+      <p>Sign in with your NODE admin account.</p>
+      <label class="f">Username<input name="username" required autocomplete="username"></label>
+      <label class="f">Password<input name="password" type="password" required autocomplete="current-password"></label>
+      <button class="btn go" type="submit">Sign in</button>
+    </form>
+    <p id="gate-err" role="alert" hidden></p>
+    <button id="gate-retry" class="btn" type="button" hidden>Try again</button>
+    <a href="../index.html">Back to the website</a>
+  </div>
+</section>
+<header id="top">
+  <a class="brand" href="../index.html" title="NODE Development website"><img src="../assets/img/node-mark.png" alt="" width="30" height="30"><span>Map Creator</span></a>
+  <button id="b-projects" class="btn">Projects</button>
+  <input id="p-name" aria-label="Project name" maxlength="48" spellcheck="false" autocomplete="off">
+  <span id="saved" role="status"></span>
+  <div class="grp"><button id="b-undo" class="ic" title="Undo (Ctrl+Z)" aria-label="Undo" data-i="undo"></button><button id="b-redo" class="ic" title="Redo (Ctrl+Y)" aria-label="Redo" data-i="redo"></button></div>
+  <div class="seg" id="views" role="group" aria-label="View"><button data-v="3d">3D</button><button data-v="plan">Plan</button><button data-v="walk">Walk</button></div>
+  <button id="b-check" class="btn">Check <b id="n-check"></b></button>
+  <button id="b-export" class="btn go">Export</button>
+</header>
+<div id="app">
+  <nav id="tools" aria-label="Tools"></nav>
+  <aside id="panel" aria-label="Tool options"></aside>
+  <main id="stage" aria-label="Building">
+    <canvas id="cv" tabindex="0" aria-label="3D view of your building"></canvas>
+    <div id="labels" aria-hidden="true"></div>
+    <div id="viewbar">
+      <div class="seg" id="floors" role="group" aria-label="Floor"></div>
+      <div class="seg" id="cut" role="group" aria-label="Walls"><button data-c="full">Finished</button><button data-c="cut">Cutaway</button><button data-c="low">Low walls</button></div>
+      <button id="b-day" class="ic" data-i="moon"></button>
+      <button id="b-fit" class="ic" data-i="fit" title="Fit the building on screen (F)" aria-label="Fit the building on screen"></button>
+    </div>
+    <p id="hint" role="status"></p>
+    <div id="pad" hidden aria-label="Walk buttons"><button data-k="w" aria-label="Forward" data-i="up"></button><button data-k="a" aria-label="Left" data-i="left"></button><button data-k="s" aria-label="Back" data-i="down"></button><button data-k="d" aria-label="Right" data-i="right"></button></div>
+    <div id="loading"><img src="../assets/img/node-mark.png" alt="" width="64" height="64"><p>Loading the 3D editor</p></div>
+  </main>
+  <aside id="side" aria-label="Details"></aside>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dlg"></dialog>
+<input type="file" id="f-model" accept=".glb,model/gltf-binary" hidden>
+<input type="file" id="f-project" accept=".nodemap,.json,application/json" hidden>
+<script src="../assets/js/data.js"></script>
+<script type="module" src="gate.js?v=1"></script>
+</body>
+</html>
